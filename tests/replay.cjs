@@ -2,6 +2,7 @@
 // Replay: one slim bar, pop-ups, event dots, shortcuts, the idle fade and phones.
 // TIMBERLINE_SHOTS=folder saves pictures of the bar.
 const {args,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -31,7 +32,7 @@ const hook=`window.qaReplay={
     pose(){return {view:studioFrame?.studio.view,target:studioFrame?.player.id,display:studioFrame?.elapsed,active:studio.active,mode:studio.photo?'photo':'replay'};},
   };
   resize(); setupSavedRace();`;
-const source=fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',hook);
+const source=fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),hook);
 
 (async()=>{
   const browser=await launch({args});

@@ -1,6 +1,5 @@
 // Sound: the generated engines and textures on their own, then the live mixer in a browser.
 const {args,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const modules=require('./support/modules.cjs');
 const assert=require('node:assert/strict');

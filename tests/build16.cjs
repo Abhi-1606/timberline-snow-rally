@@ -1,9 +1,9 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const fs=require('node:fs');
 const modules=require('./support/modules.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require('playwright');
 
 const context={window:{}};
 Object.assign(context.window,modules('rally-physics.js'));
@@ -35,7 +35,7 @@ async function browser(){
  const browser=await launch({args:browserArgs});
  try{
   const page=await browser.newPage();
-  const source=fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+  const source=fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.measureRival=(index,level)=>{
       selectTrack(index);mode='quick';opponents=1;TOTAL_LAPS=1;difficulty=level;grid=1;weatherMode=0;startRace();
       player.retired=true;

@@ -1,5 +1,4 @@
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
 const modules=require('./support/modules.cjs');
 const box={window:{}};
 for(const source of ['rally-physics.js','rally-garage.js','rally-damage.js','rally-cars.js'])

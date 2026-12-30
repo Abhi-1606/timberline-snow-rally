@@ -1,6 +1,6 @@
 // Race position, gaps, laps, overtake events and Elimination must follow the true order on the road.
 const {args,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
   try{
     const page=await browser.newPage({viewport:{width:960,height:540}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    const source=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.pos={
       start(m,track){
         mode=m;opponents=5;grid=null;difficulty=0;TOTAL_LAPS=3;options.damage=0;selectTrack(track);weatherMode=0;startRace();

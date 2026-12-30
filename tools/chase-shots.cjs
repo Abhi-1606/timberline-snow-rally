@@ -1,6 +1,7 @@
 // Chase camera at standstill, ~100 km/h, in a corner and drifting. The same scripted drive runs on any build.
 // node tools/chase-shots.cjs <game folder> <output folder> [name filter]
 const {readFileSync,mkdirSync}=require('node:fs');
+const {loose}=require('../tests/support/loose.cjs');
 const {resolve,join}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {args,launch}=require('../tests/support/browser.cjs');
@@ -18,7 +19,7 @@ shots.push(['extra-topspeed',{track:0,at:.03,speed:215,hold:230,seconds:1}],['ex
 (async()=>{
   const browser=await launch({args});
   try{
-    const source=readFileSync(join(root,'game.js'),'utf8').replace('  resize(); setupSavedRace();',`
+    const source=readFileSync(join(root,'game.js'),'utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.chaseShot=v=>new Promise(done=>{
       mode='practice';opponents=0;selectTrack(v.track);weatherMode=0;dayMode=v.day??0;syncEnvironment();
       Object.assign(options,presets[2],{adaptive:false,damage:0,shake:true});if('chaseDistance' in options)options.chaseDistance=v.distance??1;
@@ -51,7 +52,7 @@ shots.push(['extra-topspeed',{track:0,at:.03,speed:215,hold:230,seconds:1}],['ex
       const page=await context.newPage();
       page.on('pageerror',e=>console.log('page error',e.message));
       await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:source}));
-      for(const [name,view] of shots.filter((s,i)=>s[0].includes(filter)).filter((_,i)=>i%3===lane)){
+      for(const [name,view] of shots.filter(s=>s[0].includes(filter)).filter((_,i)=>i%3===lane)){
         await page.setViewportSize(view.size??wide);
         await page.goto(pathToFileURL(join(root,'index.html')).href);
         const info=await page.evaluate(v=>chaseShot(v),view);

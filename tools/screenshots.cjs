@@ -1,6 +1,7 @@
 // Takes the same set of screenshots from any build, for before/after comparisons.
 // node tools/screenshots.cjs <game folder> <output folder> [name filter]
 const {readFileSync,mkdirSync}=require('node:fs');
+const {loose}=require('../tests/support/loose.cjs');
 const {resolve,join}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {args,launch}=require('../tests/support/browser.cjs');
@@ -23,7 +24,7 @@ const views=[
   try{
     const page=await browser.newPage({viewport:{width:1280,height:720}});
     page.on('pageerror',e=>console.log('page error',e.message));
-    const source=readFileSync(join(root,'game.js'),'utf8').replace('  resize(); setupSavedRace();',`
+    const source=readFileSync(join(root,'game.js'),'utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.shots={
       set(v){
         mode='quick';opponents=5;grid=null;selectTrack(v.track);weatherMode=v.weather;dayMode=v.day;syncEnvironment();

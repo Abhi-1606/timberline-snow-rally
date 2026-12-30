@@ -2,6 +2,7 @@
 // node tools/perf.cjs [game folder] [presets, e.g. 0,2] [frames]
 // cpu: main-thread time of one frame. total: the same plus waiting for the GPU to finish it.
 const {readFileSync}=require('node:fs');
+const {loose}=require('../tests/support/loose.cjs');
 const {resolve,join}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {args,software,launch}=require('../tests/support/browser.cjs');
@@ -10,7 +11,7 @@ const root=resolve(direct?process.argv[2]??'.':join(__dirname,'..')),wanted=(dir
 async function measure(browser,preset,track=1,frames=frameCount){
   const page=await browser.newPage({viewport:{width:1280,height:720}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync(join(root,'game.js'),'utf8').replace('  resize(); setupSavedRace();',`
+  await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync(join(root,'game.js'),'utf8').replace(loose('  resize(); setupSavedRace();'),`
   window.perfRace={
     prepare(preset,track){
       window.requestAnimationFrame=()=>0;

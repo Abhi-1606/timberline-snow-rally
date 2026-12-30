@@ -1,6 +1,6 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 // Build 19: rendering switches, wheel trails, spray, forest detail and rival heading. Run from the folder that holds index.html.
-const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -35,7 +35,7 @@ async function verify(){
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>/INVALID_|GL error/.test(m.text())&&errors.push(m.text()));
-    const source=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.b19={
       switches(){
         loop=()=>{};

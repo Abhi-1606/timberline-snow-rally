@@ -1,7 +1,7 @@
 // Smooth motion at any refresh rate, a race clock that keeps real time, and frame costs that may not creep up.
 const {args,software,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const {measure}=require('../tools/perf.cjs');
-const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -54,7 +54,7 @@ for(const hz of [30,50,60,75,90,120,144,165]){
     // The real loop: drawn positions are even at 75 Hz, and a 5 fps second is still a second of race.
     const page=await browser.newPage({viewport:{width:640,height:360}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
       window.smooth=()=>{
         window.requestAnimationFrame=()=>0;mode='quick';opponents=5;selectTrack(1);weatherMode=0;Object.assign(options,presets[0],{adaptive:false,mute:true});apply();
         startRace();countdown=0;state='racing';let t=performance.now();last=t;loop(t);

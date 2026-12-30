@@ -279,7 +279,6 @@ export const buildTimberlineLandscape = function ({mesh,triangle,quad,rgb,hash,s
     register(p,0,'building','building-'+seed,{wide:w/2,long:2.85,yaw:0});
   }
   function creek(out,distance){
-    const row=track(distance);
     for(const side of [-1,1]){
       const point=(x,z,lift)=>{
         const d=distance+z*unitsPerMeter;

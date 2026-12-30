@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const modules=require('./support/modules.cjs');
 const physicsContext = {window:{}};
 Object.assign(physicsContext.window,modules('rally-physics.js'));
@@ -8,7 +7,6 @@ function step(car, seconds, keys, surface = 'snow') {
   for(let i=0;i<Math.round(seconds/P.STEP);i++) P.step(car,keys,surface,P.STEP);
   return car;
 }
-const allKeys = {left:false,right:false,brake:false,gas:false,handbrake:false};
 const throttle = P.makeMotion();
 step(throttle,3,{gas:true});
 assert.ok(throttle.speed>70 && throttle.speed<100 && throttle.gear>=2);

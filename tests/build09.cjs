@@ -1,4 +1,5 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
@@ -47,7 +48,6 @@ function testWorkshop(){
 }
 
 async function testBrowser(){
-  const {chromium}=require('playwright');
   const browser=await launch({args:[...browserArgs,'--enable-precise-memory-info']});
   try{
     const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
@@ -56,7 +56,7 @@ async function testBrowser(){
     page.on('console',msg=>{if(msg.type()==='error'||/INVALID_|feedback loop/.test(msg.text()))errors.push(msg.text());});
     const source=fs.readFileSync('game.js','utf8');
     await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:source.replace(
-      '  resize(); setupSavedRace();',`window.qa09={
+      loose('  resize(); setupSavedRace();'),`window.qa09={
         get info(){return {state,mode,keys:{...keys},sceneActive,track:course.id,stage:careerRound,spec:player.spec,condition:player.damage,
           health:player.health,tire:player.tire.name,penalty,ghost:!!ghost,career,lap:player.lap,elapsed};},
         tick(t){for(let i=0;i<Math.round(t/STEP);i++)update(STEP);updateHUD();},

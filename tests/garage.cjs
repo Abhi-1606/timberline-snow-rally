@@ -1,5 +1,5 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
@@ -15,7 +15,7 @@ const fs=require('node:fs');
   const p=await context.newPage();
   const errors=[];
   p.on('pageerror',e=>errors.push(String(e)));
-  await p.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+  await p.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
   window.inspectGarage=()=>{
     const [acceleration,handling]=[{}, {right:true}].map((input,i)=>{
       const trial={...physics.makeMotion(),speed:i?45:0,spec:player.spec,tire:player.tire};

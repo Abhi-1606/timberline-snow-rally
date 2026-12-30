@@ -1,6 +1,6 @@
 const {launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 // The race without WebGL: every car is drawn from the game's own designs and nothing is missing.
-const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
       window.words=[];const write=CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText=function(text,...rest){words.push(String(text));return write.call(this,text,...rest);};
     });
-    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
       window.go=()=>{mode='quick';opponents=5;startRace();countdown=.2;keys.gas=true;};window.now=()=>({state,moved:player.distance,cars:rivalAtlases.filter(Boolean).length});
       resize(); setupSavedRace();`)}));
     await page.goto(pathToFileURL(process.cwd()+'/index.html').href);

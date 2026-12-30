@@ -1,4 +1,5 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const modules=require('./support/modules.cjs');
@@ -46,7 +47,6 @@ function logic(){
 }
 
 async function browser(){
-  const {chromium}=require('playwright');
   const b=await launch({args:browserArgs});
   try{
     const p=await b.newPage({viewport:{width:960,height:600},reducedMotion:'reduce',acceptDownloads:true});
@@ -105,7 +105,7 @@ async function browser(){
       '  };',
       '  resize(); setupSavedRace();'
     ].join('\n');
-    const source=fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',hook);
+    const source=fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),hook);
     await p.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:source}));
     await p.goto(pathToFileURL(process.cwd()+'/index.html').href);
     const button=id=>p.locator('[data-go="'+id+'"]');

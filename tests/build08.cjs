@@ -1,5 +1,5 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
@@ -12,7 +12,7 @@ const fs=require('node:fs');
     if(/feedback loop|INVALID_FRAMEBUFFER|GL_INVALID_OPERATION/.test(message.text()))errors.push(message.text());
   });
   await p.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace(
-    '  resize(); setupSavedRace();',`window.qa08={
+    loose('  resize(); setupSavedRace();'),`window.qa08={
       tick(seconds){for(let i=0;i<Math.round(seconds/STEP);i++)update(STEP);updateHUD();},
       info(){return {vehicle:player.vehicle.index,damage:player.damage,health:player.health,
         frost:player.frost,wiperCycle:player.wiperCycle,mode,state,elapsed,penalty,nextGate:player.nextGate,lapValid,screen,assistance,wiperSweeps:window.wiperSweeps??0}},
@@ -25,13 +25,13 @@ const fs=require('node:fs');
         return {...this.info(),phase:recovery?.phase};}
     };
     resize(); setupSavedRace();`).replace(
-    'if(previous<.48&&player.wiperCycle>=.48)player.frost*=.19;',
+    loose('if(previous<.48&&player.wiperCycle>=.48)player.frost*=.19;'),
     'if(previous<.48&&player.wiperCycle>=.48){player.frost*=.19;window.wiperSweeps=(window.wiperSweeps??0)+1;}')}));
   await p.route('**/timberline-3d.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('timberline-3d.js','utf8')
-    .replace('    mirrorTime=now;','    mirrorTime=now;window.mirrorFrames=(window.mirrorFrames||0)+1;')
-    .replace('    gl.viewport(0,0,w,h);\n    gl.uniform3fv(uniforms.Eye,eye);',
+    .replace(loose('    mirrorTime=now;'),'    mirrorTime=now;window.mirrorFrames=(window.mirrorFrames||0)+1;')
+    .replace(loose('    gl.viewport(0,0,w,h);\n    gl.uniform3fv(uniforms.Eye,eye);'),
       '    gl.viewport(0,0,w,h);\n    window.mirrorGLError=gl.getError();gl.uniform3fv(uniforms.Eye,eye);')
-    .replace('    draw(cockpit.body, position, right, vertical, forward);','    draw(cockpit.body, position, right, vertical, forward);window.interiorCar=index;')}));
+    .replace(loose('    draw(cockpit.body, position, right, vertical, forward);'),'    draw(cockpit.body, position, right, vertical, forward);window.interiorCar=index;')}));
   const click=id=>p.locator('[data-go="'+id+'"]').click();
   const select=(id,value)=>p.locator('[data-option="'+id+'"]').selectOption({value:String(value)});
   const tick=seconds=>p.evaluate(seconds=>qa08.tick(seconds),seconds);

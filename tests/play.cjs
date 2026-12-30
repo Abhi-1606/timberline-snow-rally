@@ -1,13 +1,13 @@
 // Plays a real-time Quick Race on every track with every car, with sound on, and watches for errors.
 const {args,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{
   const browser=await launch({args:[...args,'--autoplay-policy=no-user-gesture-required']});
   try{
-    const source=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.audio=audio;
     window.play={
       start(track,car,view,extra){
@@ -36,7 +36,6 @@ const assert=require('node:assert/strict');
     resize(); setupSavedRace();`);
     const views=['chase','hood','cockpit','chase'];
     const jobs=[];for(let car=0;car<4;car++)for(let track=0;track<5;track++)jobs.push([track,car]);
-    const slow=[];
     await Promise.all([0,1,2].map(async()=>{
       const page=await browser.newPage({viewport:{width:960,height:540}});const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
@@ -45,7 +44,7 @@ const assert=require('node:assert/strict');
       // A settings file from Build 19 has none of the new keys.
       await page.addInitScript(()=>{if(!localStorage.getItem('timberline.options'))localStorage.setItem('timberline.options',JSON.stringify({engine:60,sfx:70,wind:50,master:80,camera:'close'}));});
       await page.goto(pathToFileURL(process.cwd()+'/index.html').href);
-      for(let job;job=jobs.shift();){
+      for(let job;(job=jobs.shift());){
         const [track,car]=job;
         await page.evaluate(([t,c,v])=>play.start(t,c,v,{chaseDistance:c%3}),[track,car,views[(track+car)%4]]);
         // A loaded computer needs longer to prepare the first engine; it must still arrive. Fifteen seconds without a new sound is a failure.

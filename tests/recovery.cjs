@@ -1,5 +1,5 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
@@ -16,7 +16,7 @@ const fs=require('node:fs');
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:
-    fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
       // Drawing goes on, but only tick() and phase() move the race.
       pacing.advance=()=>0;
       window.recoveryQA={
@@ -39,16 +39,16 @@ const fs=require('node:fs');
         info(){return {state,gear:player.gear,handbrake:player.handbrake,phase:recovery?.phase,travel:recovery?.travel,
           retire:player.retired,blocked:player.recoveryBlocked,end:recovery?.plan?.end,worker:!!recovery?.worker,tension:recovery?.tension,health:player.health};}
       };
-      resize(); setupSavedRace();`).replace("if(state==='racing'&&recovery?.condensed","if(false")
+      resize(); setupSavedRace();`).replace(loose("if(state==='racing'&&recovery?.condensed"),"if(false")
   }));
   // The 2D view lives in game-canvas.js.
   await page.route('**/game-canvas.js',route=>route.fulfill({contentType:'text/javascript',body:
-    fs.readFileSync('game-canvas.js','utf8').replace('        drawFlatbed({x,y,scale},car);','        drawFlatbed({x,y,scale},car); (window.truckDrawn??=new Set()).add(car.phase);')
+    fs.readFileSync('game-canvas.js','utf8').replace(loose('        drawFlatbed({x,y,scale},car);'),'        drawFlatbed({x,y,scale},car); (window.truckDrawn??=new Set()).add(car.phase);')
   }));
   await page.route('**/timberline-3d.js',route=>route.fulfill({contentType:'text/javascript',body:
     fs.readFileSync('timberline-3d.js','utf8')
-      .replace('    draw(rescue.truck,truck,right,vertical,forward);','    draw(rescue.truck,truck,right,vertical,forward);(window.truckDrawn??=new Set()).add(job.phase);')
-      .replace('    draw(cockpit.brakeLever,','    window.cockpitRender={gear,selectorOffset,leverAngle};draw(cockpit.brakeLever,')
+      .replace(loose('    draw(rescue.truck,truck,right,vertical,forward);'),'    draw(rescue.truck,truck,right,vertical,forward);(window.truckDrawn??=new Set()).add(job.phase);')
+      .replace(loose('    draw(cockpit.brakeLever,'),'    window.cockpitRender={gear,selectorOffset,leverAngle};draw(cockpit.brakeLever,')
   }));
   const click=id=>page.locator('[data-go="'+id+'"]').click();
   const key=name=>page.keyboard.press(name);

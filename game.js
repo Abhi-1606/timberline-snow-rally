@@ -3,7 +3,6 @@ import { rallyAcademy } from './rally-academy.js';
 import { createRallyAudio } from './rally-audio.js';
 import { rallyCareerUI } from './rally-career-ui.js';
 import { rallyCareer } from './rally-career.js';
-import { createRallyFleet } from './rally-cars.js';
 import { rallyCodriver } from './rally-codriver.js';
 import { rallyCompetition } from './rally-competition.js';
 import { rallyDaily } from './rally-daily.js';
@@ -92,7 +91,9 @@ import { createHud } from './game-hud.js';
     get voice() { return voice; },
     get weatherNow() { return weatherNow; }, set weatherNow(value) { weatherNow = value; }
   };
-  const { navigation, splitAt, gapAt, gapText, liveStandings, comparisonPanels, updateHUD, updateTestHUD } = createHud(sharedHud);
+  // comparisonPanels is called by the position test's hook.
+  // eslint-disable-next-line no-unused-vars
+  const { splitAt, gapAt, liveStandings, comparisonPanels, updateHUD } = createHud(sharedHud);
 
   // game-canvas.js reads and changes these through getters and setters.
   const sharedCanvasView = {
@@ -144,7 +145,7 @@ import { createHud } from './game-hud.js';
     get winch() { return winch; },
     get winter() { return winter; }
   };
-  const { frostPoints, drawWindshield, drawMountainLayer, drawTree, drawCar, drawFlatbed, render, drawWeather } = createCanvasView(sharedCanvasView);
+  const { drawWindshield, drawCar, render, drawWeather } = createCanvasView(sharedCanvasView);
 
   // game-pages.js reads and changes these through getters and setters.
   const sharedPages = {
@@ -231,7 +232,7 @@ import { createHud } from './game-hud.js';
     get weatherLabels() { return weatherLabels; },
     get weatherMode() { return weatherMode; }, set weatherMode(value) { weatherMode = value; }
   };
-  const { recordReplayActions, resultsPage, settings, garagePage, courseCard, raceSetup, modeScreen, continueTarget, homePage, creditsPage, championshipScreen, assistsPage, recordsPage, servicePage, academyPage, academyResult, careerResults } = createPages(sharedPages);
+  const { resultsPage, settings, garagePage, raceSetup, modeScreen, continueTarget, homePage, creditsPage, championshipScreen, assistsPage, recordsPage, servicePage, academyPage, academyResult, careerResults } = createPages(sharedPages);
 
   const canvas = document.querySelector('#game');
   const sceneCanvas = document.querySelector('#game-3d');
@@ -254,7 +255,7 @@ import { createHud } from './game-hud.js';
   let testActive=false,testRun=null;
   let testSurface=null,testSetup=null;
   const damageModel=rallyDamage;
-  const { MAX_SPEED, FIELD_LIMIT, FIELD_FENCE, STEP } = physics;
+  const { MAX_SPEED, FIELD_LIMIT, STEP } = physics;
   const GATES_PER_LAP = physics.GATES_PER_LAP;
   let GATE_SPACING = TRACK_LENGTH / GATES_PER_LAP;
   const fallbackTrees = Array.from({length:152},(_,i) => {
@@ -287,7 +288,6 @@ import { createHud } from './game-hud.js';
   const CAR_FRAME_HEIGHT = 200;
   const CAR_FRAME_STEP = 6;
   const CAR_MAX_ANGLE = 24;
-  const CAR_FRAME_COUNT = 9;
   const winter = createWinterRendering();
   const audio = createRallyAudio();
   // Saved choices of the removed Close Chase and Passenger views fall back to Chase.
@@ -379,7 +379,6 @@ import { createHud } from './game-hud.js';
     Number.isInteger(r.place)&&r.place>=1&&r.place<=r.field&&Number.isFinite(r.time)&&r.time>0&&
     ([7,8,9,10,11,12,13].includes(r.physics)?r.times.length<=64:[1,3,5].includes(r.times.length)&&r.field>=2&&
       Math.abs(r.time-r.times.reduce((a,b)=>a+b,0))<1)):[];
-  const bestLap=track=>records.reduce((t,r)=>track&&(r.track??'whiteout')!==track?t:Math.min(t,...r.times),Infinity);
   const settingTabs=['Graphics','Audio','Gameplay','Controls','Co-driver','Accessibility','Save Data'];
   let screen='',tab='Graphics',capture='',result='',opponents=5,lastRank=0,changeUntil=0;
   const competition=rallyCompetition;

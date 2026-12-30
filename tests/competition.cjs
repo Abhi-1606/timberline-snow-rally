@@ -1,5 +1,5 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
@@ -43,7 +43,7 @@ const fs=require('node:fs');
    }
  };
  `;
- await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',inspect+'  resize(); setupSavedRace();')}));
+ await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),inspect+'  resize(); setupSavedRace();')}));
  const click=id=>page.locator('[data-go="'+id+'"]').click();
  const select=(id,value)=>page.locator('[data-option="'+id+'"]').selectOption({value:String(value)});
  const info=()=>page.evaluate(()=>compQA.info());

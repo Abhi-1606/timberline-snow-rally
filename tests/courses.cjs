@@ -1,5 +1,5 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 (async()=>{
@@ -42,7 +42,7 @@ const assert=require('node:assert/strict');
    }
  };
  `;
- await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',hooks+'  resize(); setupSavedRace();')}));
+ await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),hooks+'  resize(); setupSavedRace();')}));
  const click=id=>page.locator('[data-go="'+id+'"]').click();
  const choose=(id,value)=>page.locator('[data-option="'+id+'"]').selectOption({value:String(value)});
  const info=()=>page.evaluate(()=>courseTest.info());
@@ -73,7 +73,7 @@ const assert=require('node:assert/strict');
      assert.equal((await info()).penalty,4000);
    }
    const report=await page.evaluate(()=>courseTest.race());
-   const {map,...summary}=report;console.log(report.id,JSON.stringify(summary));
+   const summary={...report};delete summary.map;console.log(report.id,JSON.stringify(summary));
    assert.equal(report.state,'finished');
    assert.equal(report.laps.length,1);
    assert.equal(report.nextGate,9);

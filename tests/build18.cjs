@@ -1,5 +1,5 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -10,7 +10,7 @@ async function verify(){
   const page=await browser.newPage({viewport:{width:960,height:600}});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  const source=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+  const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.compareEffects=()=>{
       selectTrack(2);resetRace();player.distance=course.length*.16;
       player.speed=140;player.slip=.35;player.throttle=1;player.x=.1;player.yaw=6;

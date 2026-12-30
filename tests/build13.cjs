@@ -1,4 +1,5 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const fs=require('node:fs');
 const modules=require('./support/modules.cjs');
 const assert=require('node:assert/strict');
@@ -51,7 +52,7 @@ function logic(){
 }
 
 async function browser(){
-  const {chromium}=require('playwright'),b=await launch({args:browserArgs});
+  const b=await launch({args:browserArgs});
   try{
     const p=await b.newPage({viewport:{width:960,height:580},reducedMotion:'reduce'});
     const errors=[];
@@ -61,7 +62,7 @@ async function browser(){
       Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[],cancel:()=>{window.cancelled=true;},
         speak(word){spoken.push(word.text);window.lastUtterance=word;}}});
     });
-    const source=fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    const source=fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.qa13={
       session(index,level,w){
         mode='quick';opponents=5;TOTAL_LAPS=1;difficulty=level;grid=5;

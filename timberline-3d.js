@@ -93,7 +93,7 @@ function createTimberlineRenderer(canvas,course){
     get veil() { return veil; }, set veil(value) { veil = value; },
     get workshop() { return workshop; }, set workshop(value) { workshop = value; }
   };
-  const { buildWorkshop, renderWorkshop } = createWorkshop(sharedWorkshop);
+  const { renderWorkshop } = createWorkshop(sharedWorkshop);
   const softwareRenderer=timberlineSoftware();
   const gl = canvas.getContext('webgl', { alpha: true, antialias: !softwareRenderer, premultipliedAlpha: false });
   if (!gl) return null;
@@ -1332,7 +1332,6 @@ function createTimberlineRenderer(canvas,course){
 
   let workshop, garageYaw=.67, garageRadius=7.3, garageModel=-1;
   const glowOf=(air,night)=>air.sun.map((v,i)=>v*[.115,.085,.055][i]*(night>.7?.25:1));
-  const square=c=>c.map(v=>v*v);
   function lighting(air,sunDir,lightOrigin=origin,heading=north,night=0,detail=2,cover=0){
     gl.uniform3fv(uniforms.FogColor,air.fog);
     gl.uniform3fv(uniforms.FogGlow,glowOf(air,night));

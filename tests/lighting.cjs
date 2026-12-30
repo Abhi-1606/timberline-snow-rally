@@ -1,5 +1,5 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const assert=require('node:assert/strict');
 (async()=>{
  const b=await launch({args:browserArgs});
  try{

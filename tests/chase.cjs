@@ -1,6 +1,6 @@
 // Chase camera: distance, height, framing, smoothness and obstacles on every track with every car.
 const {args,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
   try{
     const context=await browser.newContext({viewport:{width:640,height:360}});
     const errors=[];
-    const source=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.cam={
       open(track,car,extra={}){
         loop=()=>{};mode='practice';opponents=0;garageSave.selected=car;selectTrack(track);weatherMode=0;dayMode=0;options.damage=0;

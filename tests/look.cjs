@@ -1,5 +1,6 @@
 // Racing views and looking around: three views on every input, movement-based look that eases back by itself.
 const {args,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -8,7 +9,7 @@ const assert=require('node:assert/strict');
   try{
     const page=await browser.newPage({viewport:{width:960,height:540}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>{if(!localStorage.getItem('timberline.camera'))localStorage.setItem('timberline.camera','passenger');});
-    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.look={
       get mode(){return camera.mode;},get state(){return state;},get at(){return [camera.x,camera.y];},
       go(){mode='quick';opponents=0;options.mute=true;startRace();countdown=0;state='racing';elapsed=5000;window.requestAnimationFrame=()=>0;this.time=performance.now();performance.now=()=>this.time;},

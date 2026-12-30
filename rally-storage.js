@@ -80,7 +80,7 @@ export const rallyStorage=(()=>{
         for(const {key,previous} of written.reverse()){
           try{if(previous===null)storage.removeItem(prefix+key);else storage.setItem(prefix+key,previous);}catch(undo){rallyLog?.quiet('backup undo',undo);}
         }
-        throw new Error('There is insufficient storage for this backup.');
+        throw new Error('There is insufficient storage for this backup.',{cause:error});
       }
     }
     return {read,save,backup,restore,writable,status:()=>careerStatus||storageStatus};

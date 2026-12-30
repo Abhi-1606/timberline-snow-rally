@@ -1,14 +1,15 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const assert=require('node:assert/strict');
 const {readFileSync,createReadStream,statSync}=require('node:fs');
 const {createServer}=require('node:http');
 const {resolve,extname}=require('node:path');
-const {webkit,chromium,devices}=require('playwright');
+const {webkit,devices}=require('playwright');
 const modules=require('./support/modules.cjs');
 const rootArg=process.argv.indexOf('--root');
 const root=rootArg>=0?resolve(process.argv[rootArg+1]):process.cwd();
 const variant=process.argv.includes('--webkit')?'WebKit':'Chromium';
-const source=readFileSync(resolve(root,'game.js'),'utf8').replace('  resize(); setupSavedRace();',[
+const source=readFileSync(resolve(root,'game.js'),'utf8').replace(loose('  resize(); setupSavedRace();'),[
   '  window.releaseChecks={',
   '    capture(trackIndex,carIndex,w,d,q,view="chase"){',
   '      selectTrack(trackIndex);garageSave.selected=carIndex;resetRace();',
@@ -98,7 +99,7 @@ const next=async()=>{
       try{
         await page.waitForFunction(()=>Boolean(document.fullscreenElement));
         entered=true;
-      }catch{}
+      }catch{/* fullscreen may be refused here; the button is only clicked when it worked */}
       if(entered)await full.click();
     }
     console.log('Fullscreen entered and exited:',entered);

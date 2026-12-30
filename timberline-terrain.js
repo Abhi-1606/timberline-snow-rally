@@ -1,7 +1,7 @@
 // Continuous winter terrain: road embankments, valley floors, foothills and ridged mountains.
 // The surface always stays below the drivable ribbon, so routes and collision limits are unchanged.
 export const buildTimberlineTerrain=function({course,rows,noise,fbm,hash}){
-  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), mix=(a,b,t)=>a+(b-a)*t;
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
   const profile={
     alpine:{peak:165,scale:.0050,hills:13,forest:.55,snow:.10},

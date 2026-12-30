@@ -1,4 +1,5 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const modules=require('./support/modules.cjs');
@@ -35,7 +36,6 @@ function weatherTest(){
 }
 
 async function browserTest(){
-  const {chromium}=require('playwright');
   const browser=await launch({args:browserArgs});
   try{
     const page=await browser.newPage({viewport:{width:1120,height:700},reducedMotion:'reduce'});
@@ -46,7 +46,7 @@ async function browserTest(){
       const original=requestAnimationFrame.bind(window);
       window.requestAnimationFrame=callback=>original(t=>{if(!window.qaHold)callback(t);});
     });
-    const source=fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    const source=fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.qa12={
       tick(seconds){for(let i=0;i<Math.round(seconds/STEP);i++)update(STEP);updateHUD();},
       place(f){player.distance=course.length*f;player.x=0;player.yaw=0;player.heading=scene3D.heading(player.distance);},

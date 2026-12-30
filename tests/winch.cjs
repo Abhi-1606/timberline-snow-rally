@@ -1,5 +1,4 @@
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
 const modules=require('./support/modules.cjs');
 const context={window:{}};
 Object.assign(context.window,modules('rally-winch.js'));

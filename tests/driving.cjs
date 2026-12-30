@@ -1,5 +1,6 @@
 // Contact, damage, fences and suspension as the driver feels them, on every track with every car.
 const {args,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -7,7 +8,7 @@ const assert=require('node:assert/strict');
   const browser=await launch({args});
   try{
     const page=await browser.newPage({viewport:{width:640,height:360}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
     window.drive={
       tracks:trackData.courses.length,
       begin(track,car,damage=2){

@@ -1,5 +1,5 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
-const {chromium}=require('playwright');
+const {loose}=require('./support/loose.cjs');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 (async()=>{
@@ -20,7 +20,7 @@ try {
      return original.apply(this,args);
    };
  });
- await page.route('**/timberline-3d.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('timberline-3d.js','utf8').replace('    playerMesh={', "    for(const [net,name] of [[brakeLights,'brake'],[reverseLights,'reverse']])(net.normalBuffer??net.buffer).name=name;playerMesh={")}));
+ await page.route('**/timberline-3d.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('timberline-3d.js','utf8').replace(loose('    playerMesh={'), "    for(const [net,name] of [[brakeLights,'brake'],[reverseLights,'reverse']])(net.normalBuffer??net.buffer).name=name;playerMesh={")}));
  const test=`
  window.qa={
  get info(){return {state,screen,options,sceneActive,camera,turns:course.turns,binds,elapsed,penalty,lapTimes,records,rank:player.rank,health:player.health,distance:player.distance,x:player.x,yaw:player.yaw,field:racers.length+1,nextGate:player.nextGate}},
@@ -56,7 +56,7 @@ try {
  }
  };
  `;
- await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',test+'  resize(); setupSavedRace();')}));
+ await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),test+'  resize(); setupSavedRace();')}));
  const click=id=>page.click('[data-go="'+id+'"]');
  const choose=(id,i)=>page.selectOption('[data-option="'+id+'"]',{value:String(i)});
  const info=()=>page.evaluate(()=>qa.info);

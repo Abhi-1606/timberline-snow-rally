@@ -1,11 +1,12 @@
 // Build 20 start: the title screen, the main menu, its car arrows, credits, modes and the daily challenge.
 const {args,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const {pathToFileURL}=require('node:url');
 const {readFileSync}=require('node:fs');
 const modules=require('./support/modules.cjs');
 const assert=require('node:assert/strict');
 const url=pathToFileURL(process.cwd()+'/index.html').href;
-const game=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`window.qaMenu={
+const game=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`window.qaMenu={
     get status(){return {screen,state,mode,track:trackData.courses.indexOf(course),car:garageSave.selected,
       weather:weatherMode,day:dayMode,daily:dailyRun&&{...dailyRun}};},
     today:()=>dailyToday()};

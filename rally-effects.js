@@ -11,14 +11,14 @@ export const createTimberlineEffects = function (hash) {
   const traits=new Float32Array(3300*9);
   for(let i=0;i<3300;i++){const k=i*6;[13,2,43,19,81,10,21,57,75].forEach((n,j)=>{traits[i*9+j]=hash(k+n);});}
   let rivalPrior=new WeakMap();
-  let trailCursor=0, plumeCursor=0, trailTime=-Infinity, prior=null, burstCarry=0, rivalCarry=0, exhaust=0, run=null, impact=null;
+  let trailCursor=0, plumeCursor=0, trailTime=-Infinity, prior=null, rivalCarry=0, exhaust=0, run=null, impact=null;
   function reset(player) {
     for (const strip of trails) strip.since=-Infinity;
     for (const particle of plume) particle.lifetime=0;
     trailCursor=plumeCursor=0;
     trailTime=-Infinity;
     prior=null;
-    burstCarry=exhaust=rivalCarry=smokeCarry=0;
+    exhaust=rivalCarry=smokeCarry=0;
     wheelCarry.fill(0);
     rivalPrior=new WeakMap();
     run=player;
@@ -82,7 +82,6 @@ export const createTimberlineEffects = function (hash) {
     if (run!==player) reset(player);
     const speed=Math.abs(player.speed);
     const rolling=state==='racing' && !player.crashed;
-    const drift=Math.abs(player.slip);
     const conditions=frame.conditions;
     const budget=frame.budget??1, density=[.48,.75,1][frame.density??2]*budget;
     const retention=14500-(conditions?.snow??0)*5400;

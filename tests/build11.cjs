@@ -1,4 +1,5 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
+const {loose}=require('./support/loose.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const modules=require('./support/modules.cjs');
@@ -100,7 +101,6 @@ function testDynamics(){
 }
 
 async function browserTest(){
-  const {chromium}=require('playwright');
   const browser=await launch({args:browserArgs});
   try{
     const page=await browser.newPage({hasTouch:true,viewport:{width:820,height:430},reducedMotion:'reduce'});
@@ -112,9 +112,9 @@ async function browserTest(){
         return kind==='webgl'?null:previous.call(this,kind,...args);
       };
     });
-    const source=fs.readFileSync('game.js','utf8').replace('    const cache=new Map();',`
+    const source=fs.readFileSync('game.js','utf8').replace(loose('    const cache=new Map();'),`
       if(window.boxed)environment.push(...Array.from({length:12},(_,i)=>({...winch.offset({...wreck,yaw:i*Math.PI/6},0,2.75),radius:.7})));
-      const cache=new Map();`).replace('  resize(); setupSavedRace();',`window.qa11={
+      const cache=new Map();`).replace(loose('  resize(); setupSavedRace();'),`window.qa11={
       tick(s){for(let i=0;i<Math.round(s/STEP);i++)update(STEP);updateHUD();},
       status(){return {elapsed,state,mode,testActive,phase:recovery?.phase,progress:recovery?.progress,condensed:!!recovery?.condensed,
         health:player.health,engine:player.damage.engine,penalty,run:testRun,speed:player.speed,wheels:player.wheels,ghost:legacyGhost};},

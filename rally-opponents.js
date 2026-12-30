@@ -26,7 +26,6 @@ export const rallyOpponents=(()=>{
     let cap=spec.cap*(.83+.17*(car.damageFactors?.power??1));
     const brake=(4.2+5.7*localGrip)*level.reserve*behavior.brake*(car.damageFactors?.brake??1);
     const visibility=clamp(2.25/weather.fog,45,145);
-    const power=car.damageFactors?.power??1;
     cap=Math.min(cap,Math.sqrt(2*brake*visibility)*3.6);
     for(let ahead=5;ahead<=look;ahead+=9){
       const d=near(ahead),surface=course.surface(d,line);
