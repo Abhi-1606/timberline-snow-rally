@@ -1,0 +1,95 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+ const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+ try{
+  const p=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+  const errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',message=>{
+    if(/feedback loop|INVALID_FRAMEBUFFER|GL_INVALID_OPERATION/.test(message.text()))errors.push(message.text());
+  });
+  await p.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace(
+    '  resize(); setupSavedRace();',`window.qa08={
+      tick(seconds){for(let i=0;i<Math.round(seconds/STEP);i++)update(STEP);updateHUD();},
+      info(){return {vehicle:player.vehicle.index,damage:player.damage,health:player.health,
+        frost:player.frost,wiperCycle:player.wiperCycle,mode,state,elapsed,penalty,nextGate,lapValid,screen,assistance,wiperSweeps:window.wiperSweeps??0}},
+      impact(amount,contact){damageCar(player,amount,contact);updateHUD();},
+      condition(){player.frost=.55;},
+      finish(){finishRace();},
+      wreck(){Object.assign(player,{distance:490,x:1.06,yaw:0,heading:course.heading(490),speed:0,health:38});
+        requestTow();return this.info();},
+      waitTow(){for(let i=0;i<7800&&recovery?.phase!=='blocked';i++){update(STEP);if(!player.recoveryRequested)break;}
+        return {...this.info(),phase:recovery?.phase};}
+    };
+    resize(); setupSavedRace();`).replace(
+    'if(previous<.48&&player.wiperCycle>=.48)player.frost*=.19;',
+    'if(previous<.48&&player.wiperCycle>=.48){player.frost*=.19;window.wiperSweeps=(window.wiperSweeps??0)+1;}')}));
+  await p.route('**/timberline-3d.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('timberline-3d.js','utf8')
+    .replace('    mirrorTime=now;','    mirrorTime=now;window.mirrorFrames=(window.mirrorFrames||0)+1;')
+    .replace('    gl.viewport(0,0,w,h);\n    gl.uniform3fv(uniforms.Eye,eye);',
+      '    gl.viewport(0,0,w,h);\n    window.mirrorGLError=gl.getError();gl.uniform3fv(uniforms.Eye,eye);')
+    .replace('    draw(cockpit.body, position, right, vertical, forward);','    draw(cockpit.body, position, right, vertical, forward);window.interiorCar=index;')}));
+  const click=id=>p.locator('[data-go="'+id+'"]').click({timeout:6000});
+  const select=(id,value)=>p.locator('[data-option="'+id+'"]').selectOption({value:String(value)});
+  const tick=seconds=>p.evaluate(seconds=>qa08.tick(seconds),seconds);
+  const info=()=>p.evaluate(()=>qa08.info());
+  const url='file://'+process.cwd()+'/index.html';
+  await p.goto(url);
+  await click('settings');await click('tab-Gameplay');await select('wipers',2);await click('back');
+  await click('setup');await select('laps',2);await select('opponents',3);await select('weather',1);
+  await click('assists-screen');await select('assist-preset',1);
+  assert.match(await p.locator('[data-go=back]').innerText(),/race setup/i);
+  await p.locator('[data-assist=traction]').uncheck();assert.equal(await p.inputValue('[data-option=assist-preset]'),'3');
+  await click('back');await click('modes');await click('mode-trial');await select('weather',3);
+  await click('race');await tick(3.6);
+  for(let i=0;i<3;i++)await p.keyboard.press('c');
+  await p.waitForFunction(()=>window.mirrorFrames>0&&window.mirrorGLError===0);
+  await p.evaluate(()=>qa08.condition());
+  await p.keyboard.press('v');await tick(.62);
+  const cleared=await info();assert(cleared.wiperSweeps>0);assert(cleared.frost<.25);
+  await p.evaluate(()=>qa08.impact(42,{nx:0,nz:-1,type:'tree'}));
+  const damage=await info();assert(damage.health<100);assert(damage.damage.engine>0);assert.equal(damage.damage.transmission,0);
+  await p.screenshot({path:'/private/tmp/timberline08-cabin.jpg'});
+  await p.evaluate(()=>qa08.finish());await click('home');await click('garage');await click('service');
+  assert.match(await p.locator('.service').innerText(),/Engine/i);
+  const condition=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('timberline.service')).cars[0]);
+  assert((await condition()).condition.engine>0);
+  await click('repair-mechanical');assert.equal((await condition()).condition.engine,0);
+  await click('repair-body');assert.equal((await condition()).condition.glass,0);
+  await click('repair-tires');assert.equal((await condition()).condition.tires,0);
+  await click('repair-all');assert.equal((await condition()).health,100);
+  await click('back');
+  for(let i=1;i<4;i++){
+    await click('vehicle-'+i);await click('garage-exit');await click('setup');await click('race');
+    await tick(3.6);
+    for(let j=0;j<5&&(await p.evaluate(()=>window.interiorCar))!==i;j++){
+      await p.keyboard.press('c');await p.waitForTimeout(180);
+    }
+    await p.waitForFunction(index=>window.interiorCar===index,i,{timeout:4000});
+    await p.keyboard.press('Escape');await click('confirm');await click('home');await click('garage');
+  }
+  await click('garage-exit');await click('setup');
+  assert.equal(await p.inputValue('[data-option=laps]'),'2');
+  assert.equal(await p.inputValue('[data-option=opponents]'),'3');
+  assert.equal(await p.inputValue('[data-option=weather]'),'1');
+  await p.reload();await click('setup');
+  assert.equal(await p.inputValue('[data-option=weather]'),'1');
+  await click('modes');await click('mode-elimination');
+  await select('opponents',1);await click('race');await tick(48);
+  let latest=await p.evaluate(()=>JSON.parse(localStorage.getItem('timberline.records')).find(r=>r.mode==='elimination'));
+  assert.equal(latest.status,'Eliminated');assert.equal(latest.times.length,0);
+  await click('home');await click('modes');await click('mode-trial');await click('race');await tick(3.6);
+  await p.evaluate(()=>qa08.wreck());
+  const rejoin=await p.evaluate(()=>qa08.waitTow());
+  if(rejoin.phase==='blocked')await p.locator('#recovery-alternative').click();
+  const after=await info();assert.equal(after.health,38);assert.equal(after.penalty,4000);assert.equal(after.nextGate,1);assert(!after.lapValid);
+  await p.keyboard.down('w');await tick(1.8);await p.keyboard.up('w');
+  await p.keyboard.press('Escape');await click('confirm');await click('home');
+  const abandoned=await p.evaluate(()=>JSON.parse(localStorage.getItem('timberline.records')).find(r=>r.status==='Abandoned'));
+  assert(abandoned&&abandoned.times.length===0);
+  assert.deepEqual(errors,[]);
+  console.log('PASS wipers, working mirrors, four interiors, selective repairs, mode preferences, elimination history and penalty-preserving tow');
+ }finally{await browser.close();}
+})();

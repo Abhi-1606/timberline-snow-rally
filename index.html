@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#091319" />
+    <title>Timberline — Snow Rally</title>
+    <meta name="description" content="Race five winter courses in Timberline — Snow Rally, a browser rally game with career events, cockpit views, replays and photo mode.">
+    <link rel="icon" type="image/png" href="assets/timberline-icon.png">
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main id="game-shell">
+      <canvas id="game-3d" aria-hidden="true" hidden></canvas>
+      <canvas id="game" aria-label="Timberline snow rally game"></canvas>
+
+      <section id="studio" aria-label="Replay and photo controls" hidden></section>
+      <section id="start-screen" class="screen active"></section>
+      <output id="fps" hidden></output>
+      <section id="recovery-panel" aria-hidden="true" aria-labelledby="recovery-title" inert>
+        <small>ROAD CREW</small>
+        <h2 id="recovery-title">Vehicle Recovery</h2>
+        <p id="recovery-message" role="status"></p>
+        <progress id="recovery-progress" max="100" aria-label="Recovery progress" hidden></progress>
+        <button id="recovery-alternative" type="button" hidden>Retire safely</button>
+      </section>
+      <div id="camera-veil" aria-hidden="true"></div>
+
+      <section id="hud" >
+        <div class="hud-top">
+          <div class="position-box"><strong id="position">6</strong><span>/ <b id="field"></b><br /><small>POSITION</small><em id="change"></em></span></div>
+          <div class="race-meta">
+            <div><small>LAP</small><strong><span id="lap">1</span> / <b id="laps"></b></strong><small id="checkpoints"></small></div>
+            <div><small>TIME</small><strong id="time">00:00.000</strong></div>
+            <div><small>BEST</small><strong id="best">--:--.---</strong></div>
+          </div>
+          <div class="race-actions">
+            <button id="camera-btn" type="button" aria-label="Camera: Chase. Cycle camera (C)" title="Cycle camera (C)">CHASE</button>
+            <button id="fx-btn" type="button" aria-label="Visual effects switches" aria-expanded="false" title="Toggle visual effects">FX</button>
+            <button id="beam-btn" type="button" aria-label="Toggle high beams" aria-pressed="false">BEAM</button>
+            <button id="mute-btn" type="button" aria-label="Mute sound (M)" aria-pressed="false" title="Mute sound (M)">SOUND ON</button>
+            <button id="instant-btn" type="button" aria-label="Instant restart" hidden>Restart</button>
+            <button id="pause-btn" type="button" aria-label="Pause game">Ⅱ</button>
+          </div>
+        </div>
+        <aside id="fx-panel" hidden aria-label="Visual effects"></aside>
+        <div id="camera-help" hidden>MOVE MOUSE OR DRAG TO LOOK</div>
+        <div id="camera-notice" role="status" hidden></div>
+        <div id="race-detail"></div>
+        <button id="tow-request" type="button" hidden>Call recovery truck</button>
+        <div class="race-notices">
+          <div id="turn" aria-label="Rally pace notes"></div>
+          <div id="incident" role="status"></div>
+          <div id="academy-coach" hidden><strong></strong><span></span></div>
+        </div>
+        <div class="countdown" id="countdown"></div>
+        <aside id="vehicle-test" hidden aria-label="Vehicle test telemetry">
+          <strong>Vehicle test</strong>
+          <div id="test-condition"></div>
+          <dl id="test-summary"></dl>
+          <div id="test-result-conditions"></div>
+          <div class="test-wheel-heading">Wheel slip · Suspension travel</div>
+          <div id="test-wheels"></div>
+        </aside>
+        <span id="drive-hint"></span>
+        <div class="hud-bottom">
+          <div class="tachometer">
+            <div class="speed"><strong id="speed">000</strong><span>KM/H</span><b id="rev"></b></div>
+            <div class="speed-bar"><i id="speed-fill"></i></div>
+            <div class="gear">GEAR <strong id="gear">N</strong> <span id="road-surface"></span></div>
+            <div id="damage-status" role="status"></div>
+          <div class="health-panel">
+              <label for="car-health">CAR HEALTH <span id="health-value">100%</span></label>
+              <progress id="car-health" value="100" max="100" data-level="good">100%</progress>
+            </div>
+          </div>
+          <div class="minimap" aria-hidden="true">
+            <svg viewBox="0 0 120 84"><path d="M25 69C2 47 15 13 45 16c20 2 17 17 35 16 19-2 31 10 24 24-8 17-28 9-43 11-16 2-22 12-36 2Z"/><g id="markers"></g><polygon id="map-dot" points="0,-6 4.5,5 0,3 -4.5,5"/></svg>
+            <span id="track-name">Whiteout Pass</span><span id="weather-status"></span>
+          </div>
+        </div>
+      </section>
+
+      <div id="mobile-controls">
+        <div class="touch-actions" aria-label="Race controls">
+          <button data-action="downshift" aria-label="Downshift">GEAR −</button><button data-action="upshift" aria-label="Upshift">GEAR +</button>
+          <button data-action="camera">Camera</button><button data-action="recover">Reset</button><button data-action="pause">Pause</button>
+        </div>
+        <div><button data-key="left" aria-label="Steer left">←</button><button data-key="right" aria-label="Steer right">→</button>
+          <button id="touch-wheel" aria-label="Slide to steer"><span aria-hidden="true"></span></button></div>
+        <div><button data-key="handbrake" aria-label="Handbrake">DRIFT</button><button data-key="brake" aria-label="Brake or hold for reverse">BRAKE</button><button data-key="gas" class="gas" aria-label="Accelerate">GAS</button></div>
+      </div>
+    </main>
+    <script src="rally-weather.js"></script>
+    <script src="rally-tracks.js"></script>
+    <script src="rally-competition.js"></script>
+    <script src="rally-opponents.js"></script>
+    <script src="rally-codriver.js"></script>
+    <script src="rally-garage.js"></script>
+    <script src="rally-damage.js"></script>
+    <script src="timberline-geometry.js"></script>
+    <script src="rally-cars.js"></script>
+    <script src="winter-rendering.js"></script>
+    <script src="rally-cockpit.js"></script>
+    <script src="rally-recovery.js"></script>
+    <script src="rally-winch.js"></script>
+    <script src="rally-physics.js"></script>
+    <script src="timberline-fx.js"></script>
+    <script src="timberline-terrain.js"></script>
+    <script src="timberline-forest.js"></script>
+    <script src="timberline-landscape.js"></script>
+    <script src="rally-effects.js"></script>
+    <script src="timberline-3d.js"></script>
+    <script src="rally-audio.js"></script>
+    <script src="rally-career.js"></script>
+    <script src="rally-career-ui.js"></script>
+    <script src="rally-storage.js"></script>
+    <script src="rally-input.js"></script>
+    <script src="rally-academy.js"></script>
+    <script src="rally-testing.js"></script>
+    <script src="rally-replay.js"></script>
+    <script src="rally-studio.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>

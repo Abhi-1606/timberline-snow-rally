@@ -1,0 +1,44 @@
+window.rallyWeather=(()=>{
+  const width=256, lanes=16;
+  const materials=['snow','loose','offroad','ice','gravel','wood','asphalt'];
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  function create(course){
+    const pixels=new Uint8Array(width*lanes);
+    const packed=new Float32Array(pixels.length);
+    let revision=0, cover=0, last=0;
+    const wrap=d=>((d%course.length+course.length)%course.length)/course.length;
+    const index=(x,y)=>((x+width)%width)+clamp(y,0,lanes-1)*width;
+    const laneAt=(d,lateral)=>clamp(.5+lateral/(course.width(d)*2),0,1);
+    function advance(weather,elapsed){
+      if(elapsed<=last)return;
+      const seconds=(elapsed-last)*.001;
+      last=elapsed;
+      cover=clamp(cover+seconds*(weather.snow*.006-(1-weather.snow)*.0018),0,1);
+    }
+    function sample(d,lateral,material,out={}){
+      const x=wrap(d)*width-.5,y=laneAt(d,lateral)*lanes-.5,z=Math.floor(x),w=Math.floor(y);
+      const lx=x-z,ly=y-w;
+      const a=packed[index(z,w)]*(1-lx)+packed[index(z+1,w)]*lx;
+      const b=packed[index(z,w+1)]*(1-lx)+packed[index(z+1,w+1)]*lx;
+      const wear=a*(1-ly)+b*ly;
+      const loose=cover*(1-wear*.88);
+      out.roadGrip=material==='wood'?1-loose*.11:material==='ice'?1+loose*.14-wear*.035:1-loose*.24+wear*.042;
+      out.roadDrag=loose*(material==='offroad'?1.35:material==='ice'?.22:1);
+      out.cover=loose;out.wear=wear;
+      return out;
+    }
+    function stamp(d,lateral,meters,slip=0){
+      if(!meters||Math.abs(lateral)>=course.width(d)*.99)return;
+      const column=Math.floor(wrap(d)*width),center=clamp(Math.floor(laneAt(d,lateral)*lanes),0,lanes-1);
+      for(let y=Math.max(0,center-1);y<=Math.min(lanes-1,center+1);y++){
+        const i=y*width+column;
+        packed[i]=Math.min(1,packed[i]+Math.abs(meters)*(.07+slip*.044)*(y===center?1:.38));
+        const next=Math.round(packed[i]*255);
+        if(pixels[i]!==next){pixels[i]=next;revision++;}
+      }
+    }
+    return {width,lanes,pixels,advance,sample,stamp,get revision(){return revision;},get cover(){return cover;}};
+  }
+  const seedFor=text=>[...text].reduce((seed,char)=>Math.imul(seed,31)+char.charCodeAt(0)|0,211);
+  return {materials,create,seedFor};
+})();
