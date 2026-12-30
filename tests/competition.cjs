@@ -119,7 +119,7 @@ const fs=require('node:fs');
      assert.match(await page.locator('.series-screen').innerText(),/Round 2 \/ 5/);
    }
    if(i===1){
-     await click('service');
+     await click('result-more');await click('service');
      await click('repair-all');
      await click('back');
    }

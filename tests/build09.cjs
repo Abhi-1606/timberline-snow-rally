@@ -116,7 +116,7 @@ async function testBrowser(){
     assert(first.scores[0].completed&&first.xp>0&&first.stats.recovered===1);
     await page.evaluate(()=>qa09.duplicate());
     assert.equal((await storage()).xp,first.xp);
-    await click('career-service');
+    await click('result-more');await click('career-service');
     assert.match(await page.locator('.career-service').innerText(),/Mechanical/i);
     const engine=page.locator('[data-go="career-repair:engine"]');
     assert(await engine.isEnabled());
@@ -156,12 +156,12 @@ async function testBrowser(){
     const champion=await storage();
     assert(champion.stats.champions===1&&champion.stats.completed===6);
     assert(champion.claims.includes('achievement:9'));
-    await click('home');await click('modes');
+    await click('result-more');await click('home');await click('modes');
     for(const name of ['quick','trial','practice','championship','elimination'])
       assert(await page.locator(`[data-go=mode-${name}]`).isVisible());
     await click('mode-championship');await click('series-new');await tick(3.4);await finish();
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('timberline.championship')).rounds.length),1);
-    await click('home');await click('modes');await click('mode-trial');await click('race');await tick(3.4);await finish();
+    await click('result-more');await click('home');await click('modes');await click('mode-trial');await click('race');await tick(3.4);await finish();
     await click('race');assert((await info()).ghost);
     const cdp=await page.context().newCDPSession(page);
     const frame=await page.evaluate(()=>new Promise(resolve=>{

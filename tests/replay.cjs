@@ -1,4 +1,5 @@
-// Build 20 replay screen: one slim bar, pop-ups, event dots, shortcuts, the idle fade and phones.
+// Build 20 results and replay screens. Results: the place and time first, one stats row, a finishing-order table.
+// Replay: one slim bar, pop-ups, event dots, shortcuts, the idle fade and phones.
 // TIMBERLINE_SHOTS=folder saves pictures of the bar.
 const {args,launch}=require('./support/browser.cjs');
 const {pathToFileURL}=require('node:url');
@@ -61,6 +62,38 @@ const source=fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRa
     const race=await page.evaluate(()=>qaReplay.race());
     assert.equal(race.state,'finished');assert(race.events>=3,JSON.stringify(race));
     const pose=()=>page.evaluate(()=>qaReplay.pose());
+
+    // Results: big place and total time, best lap and penalties in one row, the field in a table.
+    const head=await page.locator('.result-place strong').innerText();
+    assert.match(head,/^P[1-3]$/);
+    assert.match(await page.locator('.result-total strong').innerText(),/^\d+:\d\d\.\d{3}$/);
+    const stats=page.locator('.result-stats > div');
+    assert.equal(await stats.count(),3);
+    const tops=await stats.evaluateAll(cells=>cells.map(c=>Math.round(c.getBoundingClientRect().top)));
+    assert.equal(new Set(tops).size,1,'one row');
+    assert.match(await page.locator('.result-stats').innerText(),/best lap[\s\S]*penalties/i);
+    assert.equal(await page.locator('.result-order tbody tr').count(),3);
+    assert.equal(await page.locator('.result-order tr.you').count(),1);
+    const placeSize=await page.locator('.result-place strong').evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+    assert(placeSize>=60,'the place is the biggest thing on the screen');
+    const main=await page.locator('.result-actions button').evaluateAll(list=>list.map(b=>b.dataset.go));
+    assert.deepEqual(main,['home','race','watch-latest','result-more']);
+    assert.equal(await page.locator('.result-actions button').first().innerText(),'CONTINUE');
+    assert.equal(await page.locator('#result-more').isHidden(),true);
+    for(const id of ['telemetry-latest','save-replay'])assert.equal(await page.locator('[data-go="'+id+'"]').isVisible(),false,id+' waits under More');
+    await page.locator('[data-go=result-more]').click();
+    assert.equal(await page.locator('[data-go=result-more]').getAttribute('aria-expanded'),'true');
+    for(const id of ['telemetry-latest','save-replay','setup'])assert(await page.locator('[data-go="'+id+'"]').isVisible(),id);
+    const list=await page.locator('#result-more').boundingBox(),bar=await page.locator('.result-actions').boundingBox();
+    assert(list.y+list.height<=bar.y+1,'the opened list is not hidden behind the action row');
+    const actions=await page.locator('.result-actions').boundingBox();
+    assert(actions.y+actions.height<=720,'the actions stay in view');
+    if(shots)await page.screenshot({path:path.join(shots,'results-wide.jpg'),type:'jpeg',quality:82});
+    await page.setViewportSize({width:390,height:844});
+    const phone=await page.locator('.result-actions').boundingBox();
+    assert(phone.y+phone.height<=844&&phone.x>=0&&phone.x+phone.width<=390.5,'phone actions '+JSON.stringify(phone));
+    if(shots)await page.screenshot({path:path.join(shots,'results-390.jpg'),type:'jpeg',quality:82});
+    await page.setViewportSize({width:1280,height:720});
     const act=id=>page.locator(`#studio [data-studio="${id}"]`);
     await page.locator('[data-go="watch-latest"]').click();
     await page.drawn(4);

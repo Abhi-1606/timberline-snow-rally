@@ -166,6 +166,7 @@ async function browser(){
     await action('exit').click();
     await action('exit').click();
     assert.deepEqual(await p.evaluate(()=>qa14.snapshot()),before);
+    await button('result-more').click();
     await button('telemetry-latest').click();
     assert.match(await p.locator('.telemetry-stats').textContent(),/Fastest lap/);
     await p.locator('[data-chart]').selectOption('laps');

@@ -483,18 +483,29 @@
     },'image/png');
     studio.setDirty();
   }
+  // Continue, Restart and Watch replay up front; the rest under "More".
   function resultsPage(){
-    const gallery=latestReplay?'<div class="result-replay">'+button('watch-latest','Watch Replay')+button('telemetry-latest','Race Telemetry')+button('save-replay','Save Replay')+'</div>':'';
+    const more=[];
+    let next='',restart='';
     if(mode==='career'){
-      const next=careerEvent===5&&career.rounds.length>careerRound&&career.rounds.length<5;
-      return gallery+result+(next?button('career-race-5','Next championship round','primary'):'')+
-        button('career-service','Rally Service')+button('career','Back to Career')+button('home','Main Menu');
+      const nextRound=careerEvent===5&&career.rounds.length>careerRound&&career.rounds.length<5;
+      next=nextRound?button('career-race-5','Next round','primary'):button('career','Continue','primary');
+      if(nextRound)more.push(button('career','Back to Career'));
+      more.push(button('career-service','Rally Service'),button('home','Main Menu'));
+    }else if(mode==='championship'){
+      next=series?.rounds.length<5?button('series-next','Next Race','primary'):button('series-screen','Championship standings','primary');
+      if(series?.rounds.length<5)more.push(button('service','Rally Service'));
+      more.push(button('home','Main Menu'));
+    }else{
+      next=button('home','Continue','primary');
+      restart=button('race','Restart');
+      if(!dailyRun)more.push(button('setup','Change Setup'));
     }
+    if(latestReplay)more.unshift(button('telemetry-latest','Race Telemetry'),button('save-replay','Save Replay'));
     const daily=dailyResult?'<p class="daily-note">Daily challenge · '+(dailyResult.best?(dailyResult.previous?'New best, '+formatTime(dailyRun&&dailyStore.days[dailyRun.id]?.best)+' (was '+formatTime(dailyResult.previous)+')':'First time today · '+formatTime(dailyStore.days[dailyRun?.id]?.best)):'Today\'s best stays '+formatTime(dailyResult.previous))+'</p>':'';
-    return gallery+result+daily+(mode==='championship'?
-      (series?.rounds.length<5?button('series-next','Next Race','primary')+button('service','Rally Service'):button('series-screen','Championship standings','primary')):
-      button('race',mode==='trial'?'Restart Time Trial':'Restart Race','primary'))+
-      (mode==='championship'||dailyRun?'':button('setup','Change Setup'))+button('home','Main Menu');
+    return result+daily+(more.length?'<div class="result-more" id="result-more" role="group" aria-label="More actions" hidden>'+more.join('')+'</div>':'')+
+      '<div class="result-actions">'+next+restart+(latestReplay?button('watch-latest','Watch Replay'):'')+
+      (more.length?'<button type="button" data-go="result-more" aria-expanded="false" aria-controls="result-more">More</button>':'')+'</div>';
   }
   function saveTrial(time){
     if(!lapValid||ghostSamples.length<3)return;
@@ -1288,6 +1299,12 @@
     if(id==='records'){await loadReplayCatalogue();return show('records');}
     if(id==='telemetry-back')return show(telemetryOrigin);
     if(id==='save-replay')return saveLatestReplay();
+    if(id==='result-more'){
+      const box=$('#result-more'),toggle=e.target.closest('button');
+      box.hidden=!box.hidden;toggle.setAttribute('aria-expanded',String(!box.hidden));
+      if(!box.hidden){box.scrollIntoView({block:'nearest'});box.querySelector('button')?.focus({preventScroll:true});}
+      return;
+    }
     if(id==='delete-replay-confirm'){
       try{await replaySystem.remove(libraryDelete);libraryMessage='Replay deleted.';}catch(error){libraryMessage=error.message;}
       return openLibrary(libraryMessage);
@@ -1728,23 +1745,31 @@
     const headline=mode==='trial'?(competitive&&lapValid?'Valid lap':'Invalid lap'):player.eliminatedAt!=null?'Eliminated · P'+position:
       player.retired?'DNF':'P'+position+' / '+onOrder.length;
     const runningNote=points&&series.rounds.length===5?' · Champion '+driverName(competition.table(series)[0].id):'';
-    result=`<h3 class="${player.retired?'recovery-result':podium?'podium':''}">${headline}${runningNote}</h3>
-      <p>${course.name} · ${modeName()} · ${vehicleLabel(player.vehicle.index,player.vehicle.build.number)} · ${player.health}% health</p>`+
-      (pb?'<small>New best under these conditions</small>':'')+
-      (player.recoveryBlocked?'<p>Physical recovery was blocked by an obstruction. The marshals retired the car.</p>':'')+
-      (mode==='career'?careerResults(careerReward):'')+
-      row('Total time',formatTime(total))+row('Best lap',best===Infinity?'—':formatTime(best))+
-      row('Penalties',penalty?'+'+(penalty/1000).toFixed(1)+' s':'None')+
-      lapTimes.map((time,i)=>row('Lap '+(i+1),formatTime(time)+
-        (completedSectors[i]?.length?' · '+completedSectors[i].map((ms,j)=>'S'+(j+1)+' '+(ms/1000).toFixed(2)).join(' / '):''))).join('')+
-      (racers.length?'<h3>Finishing order</h3>'+onOrder.map((car,i)=>{
+    // Results read top to bottom: where you finished and your time, then the details, then the field.
+    const big=mode==='trial'?(competitive&&lapValid?'Valid':'Invalid'):player.retired?'DNF':'P'+position;
+    const of=mode==='trial'||player.retired?'':'/ '+onOrder.length;
+    const outcome=mode==='trial'?'Time Trial lap':player.eliminatedAt!=null?'Eliminated':player.retired?'Did not finish':podium?'Podium finish':'Finished';
+    const stat=(label,value,note)=>`<div><small>${label}</small><strong>${value}</strong>${note?'<span>'+note+'</span>':''}</div>`;
+    const lead=winner===player?total:winner?.finishTime;
+    const order=racers.length?'<table class="result-order"><caption>Finishing order</caption><thead><tr><th scope="col">Pos</th><th scope="col">Driver</th>'+
+      '<th scope="col">Time</th><th scope="col">Gap</th>'+(points?'<th scope="col">Pts</th>':'')+'</tr></thead><tbody>'+onOrder.map((car,i)=>{
         const time=car===player&&car.finishTime!=null?total:car.finishTime;
-        const lead=winner===player?total:winner?.finishTime;
-        const gap=Number.isFinite(time)&&Number.isFinite(lead)&&car!==winner?' · +'+(Math.max(0,time-lead)/1000).toFixed(2)+' s':'';
+        const gap=Number.isFinite(time)&&Number.isFinite(lead)&&car!==winner?'+'+(Math.max(0,time-lead)/1000).toFixed(2)+' s':'';
         const vehicle=car===player?vehicleLabel(player.vehicle.index,player.vehicle.build.number):garage.cars[car.driver.vehicle].name+' #'+car.driver.number;
-        return `<div class="standing"><span>${i+1} · ${driverName(car.id)}<small>${vehicle}</small></span>
-          <b>${status(car)}${time!=null?' · '+(car.estimatedFinish?'~':'')+formatTime(time):''}${gap}${points?' · '+points[i].points+' pts':''}</b></div>`;
-      }).join(''):'');
+        const shown=status(car)==='Finished'||status(car)==='Est.'?(car.estimatedFinish?'~':'')+formatTime(time):status(car)+(time!=null?' · '+formatTime(time):'');
+        return `<tr${car===player?' class="you"':''}><td>${i+1}</td><td>${driverName(car.id)}<small>${vehicle}</small></td><td>${shown}</td><td>${gap||(car===winner?'Winner':'')}</td>${points?'<td>'+points[i].points+'</td>':''}</tr>`;
+      }).join('')+'</tbody></table>':'';
+    const laps=lapTimes.length>1||completedSectors[0]?.length?'<table class="result-laps"><caption>Laps</caption><tbody>'+lapTimes.map((time,i)=>
+      `<tr${time===best?' class="best"':''}><th scope="row">Lap ${i+1}</th><td>${formatTime(time)}</td><td>${completedSectors[i]?.length?completedSectors[i].map((ms,j)=>'S'+(j+1)+' '+(ms/1000).toFixed(2)).join(' · '):''}</td></tr>`).join('')+'</tbody></table>':'';
+    result=`<div class="result-head ${player.retired?'recovery-result':podium?'podium':''}">
+        <div class="result-place"><strong>${big}</strong>${of?'<span>'+of+'</span>':''}<em>${outcome}${runningNote}</em></div>
+        <div class="result-total"><small>${mode==='trial'?'Lap time':'Total time'}</small><strong>${formatTime(total)}</strong></div>
+      </div>
+      <p class="result-meta">${course.name} · ${modeName()} · ${vehicleLabel(player.vehicle.index,player.vehicle.build.number)}</p>`+
+      (pb?'<p class="result-badge">New best under these conditions</p>':'')+
+      `<div class="result-stats">${stat('Best lap',best===Infinity?'—':formatTime(best))+stat('Penalties',penalty?'+'+(penalty/1000).toFixed(1)+' s':'None')+stat('Car health',player.health+'%')}</div>`+
+      (player.recoveryBlocked?'<p>Physical recovery was blocked by an obstruction. The marshals retired the car.</p>':'')+
+      (mode==='career'?careerResults(careerReward):'')+order+laps;
     audio.event(podium?'podium':'finish');
     show('results');
   }
