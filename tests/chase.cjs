@@ -1,15 +1,17 @@
 // Chase camera: distance, height, framing, smoothness and obstacles on every track with every car.
-const {args,launch}=require('./support/browser.cjs');
-const {loose}=require('./support/loose.cjs');
-const {readFileSync}=require('node:fs');
-const {pathToFileURL}=require('node:url');
-const assert=require('node:assert/strict');
-(async()=>{
-  const browser=await launch({args});
-  try{
-    const context=await browser.newContext({viewport:{width:640,height:360}});
-    const errors=[];
-    const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
+const { args, launch } = require('./support/browser.cjs');
+const { loose } = require('./support/loose.cjs');
+const { readFileSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+(async () => {
+  const browser = await launch({ args });
+  try {
+    const context = await browser.newContext({ viewport: { width: 640, height: 360 } });
+    const errors = [];
+    const source = readFileSync('game.js', 'utf8').replace(
+      loose('  resize(); setupSavedRace();'),
+      `
     window.cam={
       open(track,car,extra={}){
         loop=()=>{};mode='practice';opponents=0;garageSave.selected=car;selectTrack(track);weatherMode=0;dayMode=0;options.damage=0;
@@ -81,48 +83,93 @@ const assert=require('node:assert/strict');
         performance.now=wait;return {turned:turned*180/Math.PI,moving,held,after:(r.swing-base)*180/Math.PI,x:camera.x};
       }
     };
-    resize(); setupSavedRace();`);
-    const make=async()=>{
-      const page=await context.newPage();
-      page.on('pageerror',e=>errors.push(e.message));
-      page.on('console',m=>{if(['error','warning'].includes(m.type())&&!/ReadPixels/.test(m.text()))errors.push(m.text());});
-      await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:source}));
-      await page.goto(pathToFileURL(process.cwd()+'/index.html').href);return page;
+    resize(); setupSavedRace();`
+    );
+    const make = async () => {
+      const page = await context.newPage();
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('console', m => {
+        if (['error', 'warning'].includes(m.type()) && !/ReadPixels/.test(m.text())) errors.push(m.text());
+      });
+      await page.route('**/game.js', r => r.fulfill({ contentType: 'text/javascript', body: source }));
+      await page.goto(pathToFileURL(process.cwd() + '/index.html').href);
+      return page;
     };
-    await Promise.all([[0,3],[1,4],[2]].map(async(tracks,lane)=>{
-      const page=await make(),on=(fn,arg)=>page.evaluate(fn,arg);
-      for(const track of tracks){
-        for(let car=0;car<4;car++){
-          await on(([t,c])=>cam.open(t,c),[track,car]);
-          const still=await on(()=>cam.pose(0)),fast=await on(()=>cam.pose(230));
-          const label='track '+track+' car '+car+' '+JSON.stringify([still.back,still.high,still.share,fast.back,fast.fov].map(n=>+n.toFixed(2)));
-          if(track===0)console.log(label);
-          assert(still.back>4.9&&still.back<5.8,label);assert(fast.back<6.7&&fast.back-still.back<1.2,label);
-          assert(still.high>1.85&&still.high<2.45,label);assert(still.share>.27&&still.share<.42,label);
-          assert(still.fov>55&&fast.fov-still.fov<=6,label);
-          const tall=await on(()=>cam.portrait());assert(tall.share>.35&&tall.share<.62,'portrait '+tall.share);
+    await Promise.all(
+      [[0, 3], [1, 4], [2]].map(async (tracks, lane) => {
+        const page = await make(),
+          on = (fn, arg) => page.evaluate(fn, arg);
+        for (const track of tracks) {
+          for (let car = 0; car < 4; car++) {
+            await on(([t, c]) => cam.open(t, c), [track, car]);
+            const still = await on(() => cam.pose(0)),
+              fast = await on(() => cam.pose(230));
+            const label =
+              'track ' +
+              track +
+              ' car ' +
+              car +
+              ' ' +
+              JSON.stringify([still.back, still.high, still.share, fast.back, fast.fov].map(n => +n.toFixed(2)));
+            if (track === 0) console.log(label);
+            assert(still.back > 4.9 && still.back < 5.8, label);
+            assert(fast.back < 6.7 && fast.back - still.back < 1.2, label);
+            assert(still.high > 1.85 && still.high < 2.45, label);
+            assert(still.share > 0.27 && still.share < 0.42, label);
+            assert(still.fov > 55 && fast.fov - still.fov <= 6, label);
+            const tall = await on(() => cam.portrait());
+            assert(tall.share > 0.35 && tall.share < 0.62, 'portrait ' + tall.share);
+          }
+          // Impact shake is meant to move the camera, so smoothness is measured without it.
+          const lap = await on(() => cam.lap(22, false));
+          console.log('track', track, lap);
+          assert(lap.frames > 900 && lap.flat < 6.9, 'never pulls away');
+          assert(lap.clear > 0.44, 'above the snow');
+          assert.equal(lap.inside, 0, 'never inside a tree or rock');
+          assert(lap.jerk < 0.2, 'smooth');
+          assert(lap.swing < 0.62, 'keeps the road in view');
+          const back = await on(() => cam.corners());
+          console.log('track', track, back);
+          assert.equal(back.bad, 0);
+          assert(back.low > 0.44);
         }
-        // Impact shake is meant to move the camera, so smoothness is measured without it.
-        const lap=await on(()=>cam.lap(22,false));console.log('track',track,lap);
-        assert(lap.frames>900&&lap.flat<6.9,'never pulls away');assert(lap.clear>.44,'above the snow');assert.equal(lap.inside,0,'never inside a tree or rock');
-        assert(lap.jerk<.20,'smooth');assert(lap.swing<.62,'keeps the road in view');
-        const back=await on(()=>cam.corners());console.log('track',track,back);
-        assert.equal(back.bad,0);assert(back.low>.44);
-      }
-      if(lane)return;
-      const near=await on(()=>{cam.open(0,0,{chaseDistance:0});return cam.pose(0);}),far=await on(()=>{cam.open(0,0,{chaseDistance:2});return cam.pose(0);}),normal=await on(()=>{cam.open(0,0);return cam.pose(0);});
-      assert(Math.abs(normal.back-near.back-1)<.1&&Math.abs(far.back-normal.back-2)<.1&&far.high>normal.high+.2);
-      const [left,right]=[await on(()=>cam.drift(-1)),await on(()=>cam.drift(1))];
-      assert(left.swing>.08&&right.swing<-.08&&Math.abs(left.swing)<.6,'a slide shows the side of the car '+left.swing+' '+right.swing);
-      const look=await on(()=>cam.look());console.log(look);
-      assert(look.moving===1&&look.held===1&&look.turned>7&&look.turned<=10.5,'the look is limited to ten degrees');
-      assert(Math.abs(look.after)<.6&&look.x===0,'and returns by itself');
-      await page.reload();
-      await page.locator('[data-go=settings]').click();await page.locator('[data-go=tab-Gameplay]').click();
-      await page.locator('[data-option=chaseDistance]').selectOption('2');await page.reload();
-      assert.equal(await on(()=>JSON.parse(localStorage.getItem('timberline.options')).chaseDistance),2);
-    }));
-    assert.deepEqual(errors,[]);
+        if (lane) return;
+        const near = await on(() => {
+            cam.open(0, 0, { chaseDistance: 0 });
+            return cam.pose(0);
+          }),
+          far = await on(() => {
+            cam.open(0, 0, { chaseDistance: 2 });
+            return cam.pose(0);
+          }),
+          normal = await on(() => {
+            cam.open(0, 0);
+            return cam.pose(0);
+          });
+        assert(Math.abs(normal.back - near.back - 1) < 0.1 && Math.abs(far.back - normal.back - 2) < 0.1 && far.high > normal.high + 0.2);
+        const [left, right] = [await on(() => cam.drift(-1)), await on(() => cam.drift(1))];
+        assert(
+          left.swing > 0.08 && right.swing < -0.08 && Math.abs(left.swing) < 0.6,
+          'a slide shows the side of the car ' + left.swing + ' ' + right.swing
+        );
+        const look = await on(() => cam.look());
+        console.log(look);
+        assert(look.moving === 1 && look.held === 1 && look.turned > 7 && look.turned <= 10.5, 'the look is limited to ten degrees');
+        assert(Math.abs(look.after) < 0.6 && look.x === 0, 'and returns by itself');
+        await page.reload();
+        await page.locator('[data-go=settings]').click();
+        await page.locator('[data-go=tab-Gameplay]').click();
+        await page.locator('[data-option=chaseDistance]').selectOption('2');
+        await page.reload();
+        assert.equal(await on(() => JSON.parse(localStorage.getItem('timberline.options')).chaseDistance), 2);
+      })
+    );
+    assert.deepEqual(errors, []);
     console.log('PASS chase camera on five tracks with four cars');
-  }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+  } finally {
+    await browser.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

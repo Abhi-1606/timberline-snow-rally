@@ -5,8 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#091319" />
     <title>Timberline — Snow Rally</title>
-    <meta name="description" content="Race five winter courses in Timberline — Snow Rally, a browser rally game with career events, cockpit views, replays and photo mode.">
-    <link rel="icon" type="image/png" href="assets/timberline-icon.png">
+    <meta
+      name="description"
+      content="Race five winter courses in Timberline — Snow Rally, a browser rally game with career events, cockpit views, replays and photo mode."
+    />
+    <link rel="icon" type="image/png" href="assets/timberline-icon.png" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -40,17 +43,23 @@
       </section>
       <div id="camera-veil" aria-hidden="true"></div>
 
-      <section id="hud" >
+      <section id="hud">
         <div class="hud-top">
-          <div class="position-box"><strong id="position">6</strong><span>/ <b id="field"></b><br /><small>POSITION</small><em id="change"></em></span></div>
+          <div class="position-box">
+            <strong id="position">6</strong><span>/ <b id="field"></b><br /><small>POSITION</small><em id="change"></em></span>
+          </div>
           <div class="race-meta">
-            <div><small>LAP</small><strong><span id="lap">1</span> / <b id="laps"></b></strong><small id="checkpoints"></small></div>
+            <div>
+              <small>LAP</small><strong><span id="lap">1</span> / <b id="laps"></b></strong><small id="checkpoints"></small>
+            </div>
             <div><small>TIME</small><strong id="time">00:00.000</strong></div>
             <div><small>BEST</small><strong id="best">--:--.---</strong></div>
           </div>
           <div class="race-actions">
             <button id="camera-btn" type="button" aria-label="Camera: Chase. Cycle camera (C)" title="Cycle camera (C)">CHASE</button>
-            <button id="fx-btn" type="button" aria-label="Visual effects switches" aria-expanded="false" title="Toggle visual effects">FX</button>
+            <button id="fx-btn" type="button" aria-label="Visual effects switches" aria-expanded="false" title="Toggle visual effects">
+              FX
+            </button>
             <button id="beam-btn" type="button" aria-label="Toggle high beams" aria-pressed="false">BEAM</button>
             <button id="mute-btn" type="button" aria-label="Mute sound (M)" aria-pressed="false" title="Mute sound (M)">SOUND ON</button>
             <button id="instant-btn" type="button" aria-label="Instant restart" hidden>Restart</button>
@@ -83,13 +92,17 @@
             <div class="speed-bar"><i id="speed-fill"></i></div>
             <div class="gear">GEAR <strong id="gear">N</strong> <span id="road-surface"></span></div>
             <div id="damage-status" role="status"></div>
-          <div class="health-panel">
+            <div class="health-panel">
               <label for="car-health">CAR HEALTH <span id="health-value">100%</span></label>
               <progress id="car-health" value="100" max="100" data-level="good">100%</progress>
             </div>
           </div>
           <div class="minimap" aria-hidden="true">
-            <svg viewBox="0 0 120 84"><path d="M25 69C2 47 15 13 45 16c20 2 17 17 35 16 19-2 31 10 24 24-8 17-28 9-43 11-16 2-22 12-36 2Z"/><g id="markers"></g><polygon id="map-dot" points="0,-6 4.5,5 0,3 -4.5,5"/></svg>
+            <svg viewBox="0 0 120 84">
+              <path d="M25 69C2 47 15 13 45 16c20 2 17 17 35 16 19-2 31 10 24 24-8 17-28 9-43 11-16 2-22 12-36 2Z" />
+              <g id="markers"></g>
+              <polygon id="map-dot" points="0,-6 4.5,5 0,3 -4.5,5" />
+            </svg>
             <span id="track-name">Whiteout Pass</span><span id="weather-status"></span>
           </div>
         </div>
@@ -97,12 +110,19 @@
 
       <div id="mobile-controls">
         <div class="touch-actions" aria-label="Race controls">
-          <button data-action="downshift" aria-label="Downshift">GEAR −</button><button data-action="upshift" aria-label="Upshift">GEAR +</button>
-          <button data-action="camera">Camera</button><button data-action="recover">Reset</button><button data-action="pause">Pause</button>
+          <button data-action="downshift" aria-label="Downshift">GEAR −</button
+          ><button data-action="upshift" aria-label="Upshift">GEAR +</button> <button data-action="camera">Camera</button
+          ><button data-action="recover">Reset</button><button data-action="pause">Pause</button>
         </div>
-        <div><button data-key="left" aria-label="Steer left">←</button><button data-key="right" aria-label="Steer right">→</button>
-          <button id="touch-wheel" aria-label="Slide to steer"><span aria-hidden="true"></span></button></div>
-        <div><button data-key="handbrake" aria-label="Handbrake">DRIFT</button><button data-key="brake" aria-label="Brake or hold for reverse">BRAKE</button><button data-key="gas" class="gas" aria-label="Accelerate">GAS</button></div>
+        <div>
+          <button data-key="left" aria-label="Steer left">←</button><button data-key="right" aria-label="Steer right">→</button>
+          <button id="touch-wheel" aria-label="Slide to steer"><span aria-hidden="true"></span></button>
+        </div>
+        <div>
+          <button data-key="handbrake" aria-label="Handbrake">DRIFT</button
+          ><button data-key="brake" aria-label="Brake or hold for reverse">BRAKE</button
+          ><button data-key="gas" class="gas" aria-label="Accelerate">GAS</button>
+        </div>
       </div>
     </main>
     <script type="module" src="game.js"></script>

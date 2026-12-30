@@ -1,41 +1,74 @@
-const {args:browserArgs,launch}=require('./support/browser.cjs');
-const {loose}=require('./support/loose.cjs');
+const { args: browserArgs, launch } = require('./support/browser.cjs');
+const { loose } = require('./support/loose.cjs');
 // Build 19: rendering switches, wheel trails, spray, forest detail and rival heading. Run from the folder that holds index.html.
-const {readFileSync}=require('node:fs');
-const {pathToFileURL}=require('node:url');
-const assert=require('node:assert/strict');
-const modules=require('./support/modules.cjs');
+const { readFileSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+const modules = require('./support/modules.cjs');
 
 // Trails sit under the drawn wheel hubs, stop in the air, and spray grows with speed and wheel slip.
 // Damage decides whether the engine steams or smokes, so it is loaded first.
-const box={window:{}};for(const f of ['rally-damage.js','rally-effects.js'])Object.assign(box.window,modules(f));
-const hash=n=>((Math.sin(n)*1000)%1+1)%1;
-function effects(car,steps=12){
-  const system=box.window.createTimberlineEffects(hash);let out;
-  const pivots=[[-.9,1.2],[.9,1.2],[-.9,-1.2],[.9,-1.2]].map(([x,z],i)=>({x,z,front:i<2}));
-  const player={throttle:1,brake:0,slip:0,recoveryStamp:0,distance:0,surface:'snow',...car};
-  for(let i=0;i<steps;i++){player.distance=i*9;out=system.update({player,pivots,dt:.05,time:i*200,state:'racing',motion:true,eye:[0,2,0],
-    position:[0,0,i],right:[1,0,0],forward:[0,0,1],ground:()=>0,unitsPerMeter:9},(x,y,z)=>[x,y,z+i]);}
-  return {tracks:Array.from(out.tracks),spray:out.plume.length/6};
+const box = { window: {} };
+for (const f of ['rally-damage.js', 'rally-effects.js']) Object.assign(box.window, modules(f));
+const hash = n => (((Math.sin(n) * 1000) % 1) + 1) % 1;
+function effects(car, steps = 12) {
+  const system = box.window.createTimberlineEffects(hash);
+  let out;
+  const pivots = [
+    [-0.9, 1.2],
+    [0.9, 1.2],
+    [-0.9, -1.2],
+    [0.9, -1.2]
+  ].map(([x, z], i) => ({ x, z, front: i < 2 }));
+  const player = { throttle: 1, brake: 0, slip: 0, recoveryStamp: 0, distance: 0, surface: 'snow', ...car };
+  for (let i = 0; i < steps; i++) {
+    player.distance = i * 9;
+    out = system.update(
+      {
+        player,
+        pivots,
+        dt: 0.05,
+        time: i * 200,
+        state: 'racing',
+        motion: true,
+        eye: [0, 2, 0],
+        position: [0, 0, i],
+        right: [1, 0, 0],
+        forward: [0, 0, 1],
+        ground: () => 0,
+        unitsPerMeter: 9
+      },
+      (x, y, z) => [x, y, z + i]
+    );
+  }
+  return { tracks: Array.from(out.tracks), spray: out.plume.length / 6 };
 }
-const wheels=(slip=0,contact=1)=>Array.from({length:4},()=>({surface:'snow',grip:.79,contact,load:.25,slip}));
-const roll=effects({speed:90,wheels:wheels()});
-const sides=roll.tracks.filter((_,i)=>i%6===0);
-assert(sides.every(x=>Math.abs(Math.abs(x)-.9)<.13),'trails stay under the hubs');
-assert.equal(roll.tracks.length/36,44,'four wheels each leave a ribbon');
-assert.equal(effects({speed:90,wheels:wheels(0,0)}).tracks.length,0,'airborne wheels leave no trail');
-assert(effects({speed:90,wheels:wheels(.6)}).spray>roll.spray*1.4,'wheelspin throws more snow');
-assert(effects({speed:25,wheels:wheels()}).spray<roll.spray*.6,'slow wheels throw less snow');
-assert(effects({speed:90,surface:'asphalt',wheels:wheels().map(w=>({...w,surface:'asphalt'}))}).spray<roll.spray*.4,'asphalt throws little snow');
+const wheels = (slip = 0, contact = 1) => Array.from({ length: 4 }, () => ({ surface: 'snow', grip: 0.79, contact, load: 0.25, slip }));
+const roll = effects({ speed: 90, wheels: wheels() });
+const sides = roll.tracks.filter((_, i) => i % 6 === 0);
+assert(
+  sides.every(x => Math.abs(Math.abs(x) - 0.9) < 0.13),
+  'trails stay under the hubs'
+);
+assert.equal(roll.tracks.length / 36, 44, 'four wheels each leave a ribbon');
+assert.equal(effects({ speed: 90, wheels: wheels(0, 0) }).tracks.length, 0, 'airborne wheels leave no trail');
+assert(effects({ speed: 90, wheels: wheels(0.6) }).spray > roll.spray * 1.4, 'wheelspin throws more snow');
+assert(effects({ speed: 25, wheels: wheels() }).spray < roll.spray * 0.6, 'slow wheels throw less snow');
+assert(
+  effects({ speed: 90, surface: 'asphalt', wheels: wheels().map(w => ({ ...w, surface: 'asphalt' })) }).spray < roll.spray * 0.4,
+  'asphalt throws little snow'
+);
 
-async function verify(){
-  const browser=await launch({args:browserArgs});
-  try{
-    const page=await browser.newPage({viewport:{width:960,height:540}});
-    const errors=[];
-    page.on('pageerror',e=>errors.push(e.message));
-    page.on('console',m=>/INVALID_|GL error/.test(m.text())&&errors.push(m.text()));
-    const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
+async function verify() {
+  const browser = await launch({ args: browserArgs });
+  try {
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => /INVALID_|GL error/.test(m.text()) && errors.push(m.text()));
+    const source = readFileSync('game.js', 'utf8').replace(
+      loose('  resize(); setupSavedRace();'),
+      `
     window.b19={
       switches(){
         loop=()=>{};
@@ -78,19 +111,28 @@ async function verify(){
         gaps.sort((a,b)=>a-b);
         return {samples:gaps.length,median:gaps[gaps.length>>1],p95:gaps[Math.floor(gaps.length*.95)]};
       }
-    };resize(); setupSavedRace();`);
-    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:source}));
-    await page.goto(pathToFileURL(process.cwd()+'/index.html').href);
-    assert.match(await page.locator('.edition').textContent(),/build 20/i);
-    const result=await page.evaluate(()=>b19.switches());console.log(result);
-    assert.equal(Object.keys(result).length,12);
-    for(const [id,[repeat,changed]] of Object.entries(result))assert(changed>Math.max(.5,repeat*3),id+' '+repeat+' '+changed);
-    for(let i=0;i<5;i++){
-      const heading=await page.evaluate(i=>b19.headings(i),i);console.log('Track',i,heading);
-      assert(heading.samples>20&&heading.median<1.5&&heading.p95<6,'rivals point where they travel');
+    };resize(); setupSavedRace();`
+    );
+    await page.route('**/game.js', r => r.fulfill({ contentType: 'text/javascript', body: source }));
+    await page.goto(pathToFileURL(process.cwd() + '/index.html').href);
+    assert.match(await page.locator('.edition').textContent(), /build 20/i);
+    const result = await page.evaluate(() => b19.switches());
+    console.log(result);
+    assert.equal(Object.keys(result).length, 12);
+    for (const [id, [repeat, changed]] of Object.entries(result))
+      assert(changed > Math.max(0.5, repeat * 3), id + ' ' + repeat + ' ' + changed);
+    for (let i = 0; i < 5; i++) {
+      const heading = await page.evaluate(i => b19.headings(i), i);
+      console.log('Track', i, heading);
+      assert(heading.samples > 20 && heading.median < 1.5 && heading.p95 < 6, 'rivals point where they travel');
     }
-    assert.deepEqual(errors,[]);
+    assert.deepEqual(errors, []);
     console.log('PASS wheel trails, spray response, all 12 switches and rival heading on every course');
-  }finally{await browser.close();}
+  } finally {
+    await browser.close();
+  }
 }
-verify().catch(e=>{console.error(e);process.exitCode=1;});
+verify().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

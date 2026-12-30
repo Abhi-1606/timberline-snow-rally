@@ -1,15 +1,18 @@
 // Race position, gaps, laps, overtake events and Elimination must follow the true order on the road.
-const {args,launch}=require('./support/browser.cjs');
-const {loose}=require('./support/loose.cjs');
-const {readFileSync}=require('node:fs');
-const {pathToFileURL}=require('node:url');
-const assert=require('node:assert/strict');
-(async()=>{
-  const browser=await launch({args});
-  try{
-    const page=await browser.newPage({viewport:{width:960,height:540}});
-    const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
+const { args, launch } = require('./support/browser.cjs');
+const { loose } = require('./support/loose.cjs');
+const { readFileSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+(async () => {
+  const browser = await launch({ args });
+  try {
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const source = readFileSync('game.js', 'utf8').replace(
+      loose('  resize(); setupSavedRace();'),
+      `
     window.pos={
       start(m,track){
         mode=m;opponents=5;grid=null;difficulty=0;TOTAL_LAPS=3;options.damage=0;selectTrack(track);weatherMode=0;startRace();
@@ -61,25 +64,38 @@ const assert=require('node:assert/strict');
         return {out,playerOut:player.eliminatedAt!=null,finished:player.finishTime!=null};
       }
     };
-    resize(); setupSavedRace();`);
-    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:source}));
-    const open=()=>page.goto(pathToFileURL(process.cwd()+'/index.html').href);
-    for(const track of [0,2,3]){
+    resize(); setupSavedRace();`
+    );
+    await page.route('**/game.js', r => r.fulfill({ contentType: 'text/javascript', body: source }));
+    const open = () => page.goto(pathToFileURL(process.cwd() + '/index.html').href);
+    for (const track of [0, 2, 3]) {
       await open();
-      await page.evaluate(t=>pos.start('quick',t),track);
-      const r=await page.evaluate(()=>pos.overtake());
-      console.log(track,{...r,standings:undefined});
-      assert.equal(r.wrong,0,'position is right on every step');
-      assert.equal(r.rank,1);assert.equal(r.lap,2);assert.equal(new Set(r.passed).size,5);
-      assert(!/−1 lap/.test(r.standings.split('race-standing')[1]),'the leader is not shown a lap down');
-      assert((await page.evaluate(()=>pos.gap())).some(t=>/(Ahead|Behind).*[−+]\d+\.\d s/.test(t)),'gap shows a time');
+      await page.evaluate(t => pos.start('quick', t), track);
+      const r = await page.evaluate(() => pos.overtake());
+      console.log(track, { ...r, standings: undefined });
+      assert.equal(r.wrong, 0, 'position is right on every step');
+      assert.equal(r.rank, 1);
+      assert.equal(r.lap, 2);
+      assert.equal(new Set(r.passed).size, 5);
+      assert(!/−1 lap/.test(r.standings.split('race-standing')[1]), 'the leader is not shown a lap down');
+      assert(
+        (await page.evaluate(() => pos.gap())).some(t => /(Ahead|Behind).*[−+]\d+\.\d s/.test(t)),
+        'gap shows a time'
+      );
     }
     await open();
-    await page.evaluate(()=>pos.start('elimination',0));
-    const e=await page.evaluate(()=>pos.elimination());console.log(e);
-    assert.equal(e.playerOut,false);assert.equal(e.finished,true);
-    assert(e.out.length===5&&e.out.every(([id,last])=>id===last),'only the real last car is cut');
-    assert.deepEqual(errors,[]);
+    await page.evaluate(() => pos.start('elimination', 0));
+    const e = await page.evaluate(() => pos.elimination());
+    console.log(e);
+    assert.equal(e.playerOut, false);
+    assert.equal(e.finished, true);
+    assert(e.out.length === 5 && e.out.every(([id, last]) => id === last), 'only the real last car is cut');
+    assert.deepEqual(errors, []);
     console.log('PASS position, laps, gaps, overtakes and elimination order');
-  }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+  } finally {
+    await browser.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

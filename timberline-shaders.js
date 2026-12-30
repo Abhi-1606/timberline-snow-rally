@@ -69,7 +69,9 @@ export const vertexSource = `
       float pSize = uSnowSize * (vColor.r < 0.36 ? 2.6 + aColor.g * 2.1 : aColor.g > .40 ? aColor.g * 8.2 : (.42 + aColor.g)) / max(depth, 1.0);
       gl_PointSize = clamp(pSize, 1.0, vColor.r < 0.36 || aColor.g > .40 ? 240.0 : 30.0);
     }`;
-const fullFragment = derivatives => (derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`
+const fullFragment = derivatives =>
+  (derivatives ? '#extension GL_OES_standard_derivatives : enable\n' : '') +
+  `
     #ifdef GL_FRAGMENT_PRECISION_HIGH
     precision highp float;
     #else
@@ -145,11 +147,15 @@ const fullFragment = derivatives => (derivatives?'#extension GL_OES_standard_der
       return c+uSunColor*(pow(s,mix(220.0,9.0,rough))*mix(1.4,.10,rough)+pow(s,7.0)*.10);
     }
     vec3 bend(vec3 N,vec3 p,vec2 uv,vec2 n){
-      ${derivatives?`vec3 dpx=dFdx(p),dpy=dFdy(p);vec2 dux=dFdx(uv),duy=dFdy(uv);
+      ${
+        derivatives
+          ? `vec3 dpx=dFdx(p),dpy=dFdy(p);vec2 dux=dFdx(uv),duy=dFdy(uv);
       vec3 px=cross(dpy,N),py=cross(N,dpx);
       vec3 T=px*dux.x+py*duy.x,B=px*dux.y+py*duy.y;
       float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-12));
-      return normalize(N+(T*n.x+B*n.y)*k);`:'return normalize(N+vec3(n.x,0.0,n.y));'}
+      return normalize(N+(T*n.x+B*n.y)*k);`
+          : 'return normalize(N+vec3(n.x,0.0,n.y));'
+      }
     }
     void finish(vec3 light,float haze,float alpha,vec3 V){
       vec3 shown=sqrt(1.0-exp(-max(light,0.0)*uExposure));
@@ -190,7 +196,7 @@ const fullFragment = derivatives => (derivatives?'#extension GL_OES_standard_der
         finish(light,0.0,uOpacity*shape*vColor.b*(cloud?smoothstep(.8,4.2,vDepth):1.0),V);return;
       }
       vec3 face=vec3(0.0,1.0,0.0);
-      ${derivatives?'face=normalize(cross(dFdx(vWorld),dFdy(vWorld)));if(dot(face,V)<0.0)face=-face;':''}
+      ${derivatives ? 'face=normalize(cross(dFdx(vWorld),dFdy(vWorld)));if(dot(face,V)<0.0)face=-face;' : ''}
       vec3 N=face;
       if(dot(vNormal,vNormal)>.2){N=normalize(vNormal);if(dot(N,face)<-.05)N=-N;}
       float cls=vRoad.z<-1.5||uCarPass>.5?-vRoad.z:0.0;
@@ -507,7 +513,7 @@ const fullFragment = derivatives => (derivatives?'#extension GL_OES_standard_der
     }`;
 // Without a graphics processor every pixel is worked out by the CPU, so that case gets a much shorter shader:
 // the same colors, sun, sky light, fog and headlights, without bumps, reflections, soft shadows or glints.
-const liteBody=`
+const liteBody = `
       vec3 N=dot(vNormal,vNormal)>.2?normalize(vNormal):vec3(0.0,1.0,0.0);
       float cls=vRoad.z<-1.5||uCarPass>.5?-vRoad.z:0.0,contact=1.0;
       vec3 albedo=vColor,emission=vec3(0.0);

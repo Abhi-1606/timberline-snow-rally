@@ -1,16 +1,18 @@
-const {args:browserArgs,launch}=require('./support/browser.cjs');
-const {loose}=require('./support/loose.cjs');
-const {readFileSync}=require('node:fs');
-const {pathToFileURL}=require('node:url');
-const assert=require('node:assert/strict');
+const { args: browserArgs, launch } = require('./support/browser.cjs');
+const { loose } = require('./support/loose.cjs');
+const { readFileSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
 
-async function verify(){
- const browser=await launch({args:browserArgs});
- try{
-  const page=await browser.newPage({viewport:{width:960,height:600}});
-  const errors=[];
-  page.on('pageerror',e=>errors.push(e.message));
-  const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
+async function verify() {
+  const browser = await launch({ args: browserArgs });
+  try {
+    const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const source = readFileSync('game.js', 'utf8').replace(
+      loose('  resize(); setupSavedRace();'),
+      `
     window.compareEffects=()=>{
       selectTrack(2);resetRace();player.distance=course.length*.16;
       player.speed=140;player.slip=.35;player.throttle=1;player.x=.1;player.yaw=6;
@@ -34,18 +36,30 @@ async function verify(){
         result[item.id]=[delta(base,repeat),delta(repeat,off)];
       }
       return result;
-    };resize(); setupSavedRace();`);
-  await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:source}));
-  await page.goto(pathToFileURL(process.cwd()+'/index.html').href);
-  const result=await page.evaluate(()=>compareEffects());console.log(result);
-  for(const [id,[noise,difference]] of Object.entries(result))assert(difference>noise,id);
-  const settings=async()=>{await page.locator('[data-go=settings]').click();await page.locator('[data-go=tab-Graphics]').click();};
-  await settings();await page.locator('[data-option=quality]').selectOption('3');
-  await page.locator('[data-toggle=fx_normals]').uncheck();
-  await page.reload();await settings();
-  assert.equal(await page.locator('[data-toggle=fx_normals]').isChecked(),false);
-  assert.equal(await page.locator('[data-option=shadowMap]').inputValue(),'2');
-  assert.deepEqual(errors,[]);
- }finally{await browser.close();}
+    };resize(); setupSavedRace();`
+    );
+    await page.route('**/game.js', r => r.fulfill({ contentType: 'text/javascript', body: source }));
+    await page.goto(pathToFileURL(process.cwd() + '/index.html').href);
+    const result = await page.evaluate(() => compareEffects());
+    console.log(result);
+    for (const [id, [noise, difference]] of Object.entries(result)) assert(difference > noise, id);
+    const settings = async () => {
+      await page.locator('[data-go=settings]').click();
+      await page.locator('[data-go=tab-Graphics]').click();
+    };
+    await settings();
+    await page.locator('[data-option=quality]').selectOption('3');
+    await page.locator('[data-toggle=fx_normals]').uncheck();
+    await page.reload();
+    await settings();
+    assert.equal(await page.locator('[data-toggle=fx_normals]').isChecked(), false);
+    assert.equal(await page.locator('[data-option=shadowMap]').inputValue(), '2');
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
 }
-verify().catch(e=>{console.error(e);process.exitCode=1;});
+verify().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

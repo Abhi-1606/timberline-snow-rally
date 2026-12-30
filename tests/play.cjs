@@ -1,13 +1,15 @@
 // Plays a real-time Quick Race on every track with every car, with sound on, and watches for errors.
-const {args,launch}=require('./support/browser.cjs');
-const {loose}=require('./support/loose.cjs');
-const {readFileSync}=require('node:fs');
-const {pathToFileURL}=require('node:url');
-const assert=require('node:assert/strict');
-(async()=>{
-  const browser=await launch({args:[...args,'--autoplay-policy=no-user-gesture-required']});
-  try{
-    const source=readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
+const { args, launch } = require('./support/browser.cjs');
+const { loose } = require('./support/loose.cjs');
+const { readFileSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+(async () => {
+  const browser = await launch({ args: [...args, '--autoplay-policy=no-user-gesture-required'] });
+  try {
+    const source = readFileSync('game.js', 'utf8').replace(
+      loose('  resize(); setupSavedRace();'),
+      `
     window.audio=audio;
     window.play={
       start(track,car,view,extra){
@@ -33,34 +35,79 @@ const assert=require('node:assert/strict');
       get result(){return {...this.seen,surfaces:[...this.seen.surfaces],state,raced:elapsed,health:player.health,moved:(player.distance-play.grid)/course.ratio};}
     };
     {const real=loop;loop=now=>{play.steer();real(now);if(play.seen)play.watch();};}
-    resize(); setupSavedRace();`);
-    const views=['chase','hood','cockpit','chase'];
-    const jobs=[];for(let car=0;car<4;car++)for(let track=0;track<5;track++)jobs.push([track,car]);
-    await Promise.all([0,1,2].map(async()=>{
-      const page=await browser.newPage({viewport:{width:960,height:540}});const errors=[];
-      page.on('pageerror',e=>errors.push(e.message));
-      page.on('console',m=>{if(['error','warning'].includes(m.type())&&!/ReadPixels/.test(m.text()))errors.push(m.text());});
-      await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:source}));
-      // A settings file from Build 19 has none of the new keys.
-      await page.addInitScript(()=>{if(!localStorage.getItem('timberline.options'))localStorage.setItem('timberline.options',JSON.stringify({engine:60,sfx:70,wind:50,master:80,camera:'close'}));});
-      await page.goto(pathToFileURL(process.cwd()+'/index.html').href);
-      for(let job;(job=jobs.shift());){
-        const [track,car]=job;
-        await page.evaluate(([t,c,v])=>play.start(t,c,v,{chaseDistance:c%3}),[track,car,views[(track+car)%4]]);
-        // A loaded computer needs longer to prepare the first engine; it must still arrive. Fifteen seconds without a new sound is a failure.
-        const heard=await page.evaluate(async c=>{for(let i=0,had=-1;i<150&&audio.report.voice?.car!==c;i++){const now=audio.report.loaded.length;if(now!==had){had=now;i=0;}await new Promise(r=>setTimeout(r,100));}const r=audio.report;return r.voice?.car===c||r.context?.state+', '+r.loaded.length+' of '+r.wanted+' sounds';},car);
-        assert.equal(heard,true,'track '+track+' car '+car+' engine: '+heard);
-        // Five seconds on the race clock, however long that takes here.
-        await page.waitForFunction(()=>play.result.raced>=5000||play.result.state==='finished');
-        const r=await page.evaluate(()=>play.result),label='track '+track+' car '+car;
-        console.log(label,views[(track+car)%4],JSON.stringify({top:Math.round(r.top),m:Math.round(r.moved),rms:+r.rms.toFixed(3),quiet:r.quiet,rivals:r.rivals,frames:r.frames,worst:Math.round(r.worst),on:r.surfaces.join('/')}));
-        assert.equal(r.state,'racing',label);assert(r.moved>25,label+' moves');assert.equal(r.voice,car,label+' uses its own engine');
-        assert(r.rms>.03,label+' is heard');assert(r.quiet<12,label+' never goes silent');assert(r.rivals>0,label+' rivals are heard');
-        assert.deepEqual(errors,[],label);
-      }
-      const kept=await page.evaluate(()=>JSON.parse(localStorage.getItem('timberline.options')));
-      assert.equal(kept.engine,60,'old settings survive');await page.close();
-    }));
+    resize(); setupSavedRace();`
+    );
+    const views = ['chase', 'hood', 'cockpit', 'chase'];
+    const jobs = [];
+    for (let car = 0; car < 4; car++) for (let track = 0; track < 5; track++) jobs.push([track, car]);
+    await Promise.all(
+      [0, 1, 2].map(async () => {
+        const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        page.on('console', m => {
+          if (['error', 'warning'].includes(m.type()) && !/ReadPixels/.test(m.text())) errors.push(m.text());
+        });
+        await page.route('**/game.js', r => r.fulfill({ contentType: 'text/javascript', body: source }));
+        // A settings file from Build 19 has none of the new keys.
+        await page.addInitScript(() => {
+          if (!localStorage.getItem('timberline.options'))
+            localStorage.setItem('timberline.options', JSON.stringify({ engine: 60, sfx: 70, wind: 50, master: 80, camera: 'close' }));
+        });
+        await page.goto(pathToFileURL(process.cwd() + '/index.html').href);
+        for (let job; (job = jobs.shift());) {
+          const [track, car] = job;
+          await page.evaluate(([t, c, v]) => play.start(t, c, v, { chaseDistance: c % 3 }), [track, car, views[(track + car) % 4]]);
+          // A loaded computer needs longer to prepare the first engine; it must still arrive. Fifteen seconds without a new sound is a failure.
+          const heard = await page.evaluate(async c => {
+            for (let i = 0, had = -1; i < 150 && audio.report.voice?.car !== c; i++) {
+              const now = audio.report.loaded.length;
+              if (now !== had) {
+                had = now;
+                i = 0;
+              }
+              await new Promise(r => setTimeout(r, 100));
+            }
+            const r = audio.report;
+            return r.voice?.car === c || r.context?.state + ', ' + r.loaded.length + ' of ' + r.wanted + ' sounds';
+          }, car);
+          assert.equal(heard, true, 'track ' + track + ' car ' + car + ' engine: ' + heard);
+          // Five seconds on the race clock, however long that takes here.
+          await page.waitForFunction(() => play.result.raced >= 5000 || play.result.state === 'finished');
+          const r = await page.evaluate(() => play.result),
+            label = 'track ' + track + ' car ' + car;
+          console.log(
+            label,
+            views[(track + car) % 4],
+            JSON.stringify({
+              top: Math.round(r.top),
+              m: Math.round(r.moved),
+              rms: +r.rms.toFixed(3),
+              quiet: r.quiet,
+              rivals: r.rivals,
+              frames: r.frames,
+              worst: Math.round(r.worst),
+              on: r.surfaces.join('/')
+            })
+          );
+          assert.equal(r.state, 'racing', label);
+          assert(r.moved > 25, label + ' moves');
+          assert.equal(r.voice, car, label + ' uses its own engine');
+          assert(r.rms > 0.03, label + ' is heard');
+          assert(r.quiet < 12, label + ' never goes silent');
+          assert(r.rivals > 0, label + ' rivals are heard');
+          assert.deepEqual(errors, [], label);
+        }
+        const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('timberline.options')));
+        assert.equal(kept.engine, 60, 'old settings survive');
+        await page.close();
+      })
+    );
     console.log('PASS real-time races on five tracks with four cars');
-  }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+  } finally {
+    await browser.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

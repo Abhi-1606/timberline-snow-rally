@@ -1,14 +1,21 @@
 // Contact, damage, fences and suspension as the driver feels them, on every track with every car.
-const {args,launch}=require('./support/browser.cjs');
-const {loose}=require('./support/loose.cjs');
-const {readFileSync}=require('node:fs');
-const {pathToFileURL}=require('node:url');
-const assert=require('node:assert/strict');
-(async()=>{
-  const browser=await launch({args});
-  try{
-    const page=await browser.newPage({viewport:{width:640,height:360}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:readFileSync('game.js','utf8').replace(loose('  resize(); setupSavedRace();'),`
+const { args, launch } = require('./support/browser.cjs');
+const { loose } = require('./support/loose.cjs');
+const { readFileSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+(async () => {
+  const browser = await launch({ args });
+  try {
+    const page = await browser.newPage({ viewport: { width: 640, height: 360 } }),
+      errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/game.js', r =>
+      r.fulfill({
+        contentType: 'text/javascript',
+        body: readFileSync('game.js', 'utf8').replace(
+          loose('  resize(); setupSavedRace();'),
+          `
     window.drive={
       tracks:trackData.courses.length,
       begin(track,car,damage=2){
@@ -79,37 +86,75 @@ const assert=require('node:assert/strict');
       },
       notices(){return ui.notice?.textContent??document.body.innerText;}
     };
-    resize(); setupSavedRace();`)}));
-    await page.goto(pathToFileURL(process.cwd()+'/index.html').href);
-    const run=(fn,...a)=>page.evaluate(([fn,a])=>drive[fn](...a),[fn,a]);
-    const tracks=await page.evaluate(()=>drive.tracks);
-    for(let track=0;track<tracks;track++){
-      const air=[];
-      for(let car=0;car<4;car++){
-        await run('begin',track,car);
-        for(const flat of [false,true]){
-          const f=await run('fence',flat),label='track '+track+' car '+car+(flat?' 2D':' 3D');
-          assert(f.worst<=.02,label+' went '+f.worst.toFixed(2)+' m past the fence');assert(f.hits>8,label+' met the fence '+f.hits);assert(f.surge<=.5,label+' sped up by '+f.surge+' on impact');
+    resize(); setupSavedRace();`
+        )
+      })
+    );
+    await page.goto(pathToFileURL(process.cwd() + '/index.html').href);
+    const run = (fn, ...a) => page.evaluate(([fn, a]) => drive[fn](...a), [fn, a]);
+    const tracks = await page.evaluate(() => drive.tracks);
+    for (let track = 0; track < tracks; track++) {
+      const air = [];
+      for (let car = 0; car < 4; car++) {
+        await run('begin', track, car);
+        for (const flat of [false, true]) {
+          const f = await run('fence', flat),
+            label = 'track ' + track + ' car ' + car + (flat ? ' 2D' : ' 3D');
+          assert(f.worst <= 0.02, label + ' went ' + f.worst.toFixed(2) + ' m past the fence');
+          assert(f.hits > 8, label + ' met the fence ' + f.hits);
+          assert(f.surge <= 0.5, label + ' sped up by ' + f.surge + ' on impact');
         }
-        if(car===0||car===track%4){const l=await run('lap');air.push(l);assert(l.high<=.42&&l.air<.03,'track '+track+' stays planted: '+JSON.stringify(l));}
+        if (car === 0 || car === track % 4) {
+          const l = await run('lap');
+          air.push(l);
+          assert(l.high <= 0.42 && l.air < 0.03, 'track ' + track + ' stays planted: ' + JSON.stringify(l));
+        }
       }
-      console.log('track',track,JSON.stringify(air.map(l=>({air:+(l.air*100).toFixed(2)+'%',high:+l.high.toFixed(2),health:l.health,m:Math.round(l.m)}))));
+      console.log(
+        'track',
+        track,
+        JSON.stringify(
+          air.map(l => ({ air: +(l.air * 100).toFixed(2) + '%', high: +l.high.toFixed(2), health: l.health, m: Math.round(l.m) }))
+        )
+      );
     }
-    await run('begin',0,0);
-    const landing=await run('landing');assert.equal(landing.health,100,'landings never cost health');assert(landing.suspension>0,'but they wear the suspension');
-    for(const [kmh,count] of [[120,5],[200,5],[90,6],[60,9],[30,20]])assert.equal((await run('hits',kmh,2)).n,count,kmh+' km/h');
-    assert.equal((await run('hits',9,2)).n,0);assert.equal((await run('hits',120,3)).n,5);
-    assert((await run('hits',90,3)).n<=5,'Realistic loses 21% more');
-    for(const off of [0,1]){const r=await run('hits',120,off);assert.equal(r.health,100,'mode '+off+' keeps health');}
-    assert.deepEqual(await run('cooldown'),[90,80]);
-    const rammed=await run('meet',60,120,true),side=await run('meet',90,80,false,.30),into=await run('meet',120,60,false);
-    console.log({landing,rammed,side,into});
-    assert(rammed.up>0&&rammed.up<=5.01,'a square hit from behind adds at most 5 km/h');
-    assert(side.up<=.01,'a side touch never adds speed');
-    assert(into.up<=.01&&into.down>5&&into.rival<=5.01&&into.recoil>0);
-    const truck=await run('truck');console.log(truck);
-    assert(truck.hit&&truck.drop<12&&truck.end<12,'slows smoothly at the tow truck');assert(truck.jump<truck.pull*.7,'pulls away gently');
-    assert.deepEqual(errors,[]);
+    await run('begin', 0, 0);
+    const landing = await run('landing');
+    assert.equal(landing.health, 100, 'landings never cost health');
+    assert(landing.suspension > 0, 'but they wear the suspension');
+    for (const [kmh, count] of [
+      [120, 5],
+      [200, 5],
+      [90, 6],
+      [60, 9],
+      [30, 20]
+    ])
+      assert.equal((await run('hits', kmh, 2)).n, count, kmh + ' km/h');
+    assert.equal((await run('hits', 9, 2)).n, 0);
+    assert.equal((await run('hits', 120, 3)).n, 5);
+    assert((await run('hits', 90, 3)).n <= 5, 'Realistic loses 21% more');
+    for (const off of [0, 1]) {
+      const r = await run('hits', 120, off);
+      assert.equal(r.health, 100, 'mode ' + off + ' keeps health');
+    }
+    assert.deepEqual(await run('cooldown'), [90, 80]);
+    const rammed = await run('meet', 60, 120, true),
+      side = await run('meet', 90, 80, false, 0.3),
+      into = await run('meet', 120, 60, false);
+    console.log({ landing, rammed, side, into });
+    assert(rammed.up > 0 && rammed.up <= 5.01, 'a square hit from behind adds at most 5 km/h');
+    assert(side.up <= 0.01, 'a side touch never adds speed');
+    assert(into.up <= 0.01 && into.down > 5 && into.rival <= 5.01 && into.recoil > 0);
+    const truck = await run('truck');
+    console.log(truck);
+    assert(truck.hit && truck.drop < 12 && truck.end < 12, 'slows smoothly at the tow truck');
+    assert(truck.jump < truck.pull * 0.7, 'pulls away gently');
+    assert.deepEqual(errors, []);
     console.log('PASS fences at 200 km/h, planted suspension, damage curve, contact without surges and gentle recovery stops');
-  }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+  } finally {
+    await browser.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});
