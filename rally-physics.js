@@ -13,6 +13,10 @@ window.timberlinePhysics = (() => {
     const tread=tire?.[surface==='loose'?'offroad':surface] ?? 1;
     return (gripBySurface[surface]??gripBySurface.snow)*(spec?.traction ?? 1)*tread*weather;
   };
+  // Seconds for the engine to pull fully again after a crash.
+  const RECOIL=.5;
+  // Pull that keeps the body on the road. Above real gravity, so only sharp crests lift the car.
+  const PLANT=16.5, MAX_HEAVE=.42;
   const clamp = (n, low, high) => Math.max(low, Math.min(high,n));
   const approach = (from,to,rate,dt) => from+(to-from)*(1-Math.exp(-rate*dt));
 
@@ -50,7 +54,7 @@ window.timberlinePhysics = (() => {
       samples[i].height=height+bump;
       samples[i].surface=surface;
       if(road&&!testSurface)road.sample(distance,lateral,surface,samples[i]);
-      else Object.assign(samples[i],{roadGrip:1,roadDrag:0});
+      else{samples[i].roadGrip=1;samples[i].roadDrag=0;}
     }
     return {samples,grade:crossfall*cos};
   }
@@ -66,8 +70,8 @@ window.timberlinePhysics = (() => {
     body.ground=ground;
     const gap=body.height-ground;
     const isAirborne=car.airborne;
-    const support=gap<travel?clamp(9.81-(gap*86*spring+(body.velocity-body.rate)*11)/Math.sqrt(mass),0,34):0;
-    body.velocity+=(support-9.81)*dt;
+    const support=gap<travel?clamp(PLANT-(gap*86*spring+(body.velocity-body.rate)*11)/Math.sqrt(mass),0,34+PLANT):0;
+    body.velocity+=(support-PLANT)*dt;
     body.height+=body.velocity*dt;
     if(body.height<ground-.12){
       body.height=ground-.12;
@@ -75,9 +79,11 @@ window.timberlinePhysics = (() => {
     }
     car.airborne=body.height-ground>travel;
     if(isAirborne&&!car.airborne)car.landing=Math.max(0,body.rate-body.velocity);
-    car.heave=clamp(body.height-ground,-.12,.85);
+    car.heave=clamp(body.height-ground,-.12,MAX_HEAVE);
   }
 
+  // Filled again on every call: step() is the only reader and uses it at once.
+  const forces={grip:0,front:0,rear:0,brake:0,drive:0,drag:0,contact:0,yawForce:0};
   function tireForces(car,surface,dt,spec,conditions,driveDemand,footDemand){
     const wheels=car.wheels??=Array.from({length:4},()=>({surface:'snow',grip:null,compression:0,contact:1,load:.25,slip:0}));
     const {samples,assists:assist={}}=conditions;
@@ -152,7 +158,9 @@ window.timberlinePhysics = (() => {
     car.tractionActive=traction;
     car.pitch=approach(car.pitch,car.longitudinal*cg*.12,10*spring,dt);
     car.roll=approach(car.roll,car.lateral*cg*.15,9*spring,dt);
-    return {grip,front:front*2,rear:rear*2,brake,drive,drag,contact:contactSum*.25,yawForce};
+    forces.grip=grip;forces.front=front*2;forces.rear=rear*2;forces.brake=brake;forces.drive=drive;
+    forces.drag=drag;forces.contact=contactSum*.25;forces.yawForce=yawForce;
+    return forces;
   }
 
   function step(car, input, surface, dt, sensitivity=1,conditions={}) {
@@ -167,6 +175,7 @@ window.timberlinePhysics = (() => {
     const gas = clamp(Number(input.gas)||0,0,1), brake=clamp(Number(input.brake)||0,0,1);
     if(gas>0&&!brake&&car.speed<0&&car.speed>-.38)car.speed=0;
     const beforeSpeed=car.speed;
+    car.recoil=Math.max(0,(car.recoil??0)-dt);
     const magnitude = Math.abs(car.speed);
     const top = clamp(magnitude/cap,0,1);
     const handbrake = Boolean(input.handbrake);
@@ -221,7 +230,7 @@ window.timberlinePhysics = (() => {
     const usablePower=(spec?.power??1)*turbo*(surface==='ice'?(spec?.powerIce??1):1);
     const launch=1+((spec?.launchGrip??1)-1)*clamp(1-magnitude/110,0,1);
     const torqueDemand=drive>0?(40-12*top)*torque*shiftTorque*limiter*usablePower*launch*(spec?.ratio??1)*
-      (condition?.power??1)*(1-car.handbrake*.67):21;
+      (condition?.power??1)*(1-car.handbrake*.67)*(1-clamp(car.recoil/RECOIL,0,1)):21;
     const rolling=(2.6+magnitude*.021)*(spec?.rolling??1)*(tire?.drag??1);
     const aerodynamic=magnitude*magnitude*.000155*(spec?.drag??1)/mass;
     const engineBrake=car.gear>0?(1-car.throttle)*(1.2+gearing*.65)*clamp(rev,0,1)*(condition?.shift??1):0;
@@ -291,9 +300,76 @@ window.timberlinePhysics = (() => {
     return { rotation, travel:car.speed*(conditions.ratio??3.204)/3.6*dt };
   }
 
-  function damageForImpact(speed, solid) {
-    const excess = Math.max(0,speed-(solid ? 19 : 15));
-    return excess < 4 ? 0 : Math.min(50,Math.round(excess*excess/(solid ? 410 : 330)));
+  // Health lost at an impact speed, in km/h straight into the object. 120 km/h or more costs a fifth of the car.
+  const damageCurve=[[10,0],[30,5],[60,12],[90,18],[120,20]];
+  const CAR_DAMAGE=.70;
+  function damageForImpact(speed) {
+    if(!(speed>=damageCurve[0][0]))return 0;
+    for(let i=1;i<damageCurve.length;i++){
+      const [v,loss]=damageCurve[i],[u,before]=damageCurve[i-1];
+      if(speed<=v)return Math.round((before+(loss-before)*(speed-u)/(v-u))*10)/10;
+    }
+    return damageCurve.at(-1)[1];
+  }
+
+  // Speed after two cars touch. Only a square hit from behind may push the front car on, by 5 km/h at most.
+  const SHUNT=5;
+  function contactSpeed(speed,facing,change){
+    const gain=facing*change;
+    if(gain*Math.sign(speed||1)<=0){
+      const next=speed+gain;
+      return speed>0?Math.max(0,next):speed<0?Math.min(0,next):0;
+    }
+    return facing>.8?speed+Math.min(SHUNT,gain):speed;
+  }
+
+  // How far a car's corners reach past the fences at both sides, in metres.
+  const reachPast={left:0,right:0};
+  function cornersPast(limitAt,size,distance,lateral,angle,ratio){
+    const c=Math.cos(angle),s=Math.sin(angle),wide=.94*size[0],long=1.95*size[2];
+    reachPast.left=reachPast.right=-Infinity;
+    for(let i=0;i<4;i++){
+      const x=i%2?wide:-wide,z=i<2?long:-long;
+      const at=lateral+x*c+z*s,limit=limitAt(distance+(z*c-x*s)*ratio);
+      reachPast.right=Math.max(reachPast.right,at-limit);
+      reachPast.left=Math.max(reachPast.left,-at-limit);
+    }
+    return reachPast;
+  }
+
+  // Moves a car in short pieces, stops at the first contact and then checks all four corners against the fence,
+  // so no speed or spin can carry any part of the car through it.
+  const PIECE=.25;
+  const probe={spec:null,distance:0,x:0,yaw:0,heading:null,slip:0,crashed:false};
+  function sweepSteps(car,rotation,travel,course,sweep){
+    const ratio=course.ratio,size=car.spec?.size??[1,1,1];
+    const pieces=Math.max(1,Math.min(12,Math.ceil(Math.abs(travel)/ratio/PIECE)));
+    probe.spec=car.spec;probe.slip=car.slip;probe.distance=car.distance;probe.x=car.x??car.lane;probe.yaw=car.yaw;probe.heading=car.heading??null;
+    let move,impact=null;
+    for(let i=0;i<pieces&&!impact;i++){
+      const from=probe.distance,lane=probe.x;
+      const was=cornersPast(course.fence,size,from,lane*5,(probe.yaw??0)*Math.PI/180,ratio),tight=Math.max(was.left,was.right);
+      move=sweep(probe,rotation/pieces,travel/pieces);
+      impact=move.impact;
+      const angle=move.yaw*Math.PI/180,past=cornersPast(course.fence,size,move.distance,move.x*5,angle,ratio);
+      const over=Math.max(past.left,past.right);
+      if(over>0){
+        const side=past.right>past.left?1:-1;
+        if(over<.45||tight>.3){
+          // Alongside the fence: slide back in. A car that starts outside comes back gradually.
+          move.x-=side*Math.min(over,tight>.3?.06:over)/5;
+          impact??={id:'fence-'+side,type:course.fence(move.distance)<8?'bridge':'fence',nx:-side*Math.cos(angle),nz:-side*Math.sin(angle),t:1,offset:0};
+        }else{
+          // The way ahead narrows to a bridge or a cutting: its end stops the car.
+          const back=-(Math.sign(travel)||1);
+          move.distance=from;move.x=lane;move.yaw=probe.yaw;move.heading=probe.heading;
+          impact={id:'narrow',type:'bridge',nx:-Math.sin(angle)*back,nz:Math.cos(angle)*back,t:0,offset:0};
+        }
+      }
+      probe.distance=move.distance;probe.x=move.x;probe.yaw=move.yaw;probe.heading=move.heading;
+    }
+    move.impact=impact;
+    return move;
   }
 
   // Earliest swept contact of a moving vehicle footprint with a trunk or rock.
@@ -359,7 +435,7 @@ window.timberlinePhysics = (() => {
     const deflectedZ=z+nz*approach*(1+bounce);
     const direction=Math.sign(deflectedZ)||Math.sign(speed);
     const angle=Math.atan2(deflectedX*direction,Math.abs(deflectedZ));
-    return {impact:approach*Math.sqrt(mass),speed:direction*Math.hypot(deflectedX,deflectedZ)*(type==='snowbank'?.74:.92),
+    return {approach,impact:approach*Math.sqrt(mass),speed:direction*Math.hypot(deflectedX,deflectedZ)*(type==='snowbank'?.74:.92),
       slip:clamp(angle,-.70,.70)};
   }
 
@@ -373,5 +449,5 @@ window.timberlinePhysics = (() => {
     return Math.round(car.gear===0?(car.engineRev??900):linkedRPM(car));
   }
   return {rawGrip,rpm,STEP,MAX_SPEED,FIELD_FENCE,FIELD_LIMIT,GATES_PER_LAP,RESET_PENALTY,makeMotion,step,sampleRoad,surfaceAt,
-    damageForImpact,sweepObstacle,impactResponse};
+    damageForImpact,CAR_DAMAGE,contactSpeed,cornersPast,RECOIL,sweepSteps,sweepObstacle,impactResponse};
 })();

@@ -1,4 +1,4 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -36,7 +36,7 @@ function weatherTest(){
 
 async function browserTest(){
   const {chromium}=require('playwright');
-  const browser=await chromium.launch({args:browserArgs});
+  const browser=await launch({args:browserArgs});
   try{
     const page=await browser.newPage({viewport:{width:1120,height:700},reducedMotion:'reduce'});
     const errors=[],warnings=[];

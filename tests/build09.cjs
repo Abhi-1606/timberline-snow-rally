@@ -1,4 +1,4 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
@@ -48,7 +48,7 @@ function testWorkshop(){
 
 async function testBrowser(){
   const {chromium}=require('playwright');
-  const browser=await chromium.launch({args:[...browserArgs,'--enable-precise-memory-info']});
+  const browser=await launch({args:[...browserArgs,'--enable-precise-memory-info']});
   try{
     const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
     const errors=[];
@@ -76,7 +76,7 @@ async function testBrowser(){
         }
       };
       resize(); setupSavedRace();`)}));
-    const click=id=>page.locator(`[data-go="${id}"]`).click({timeout:8000});
+    const click=id=>page.locator(`[data-go="${id}"]`).click();
     const info=()=>page.evaluate(()=>qa09.info);
     const tick=time=>page.evaluate(t=>qa09.tick(t),time);
     const finish=losing=>page.evaluate(flag=>qa09.finish(flag),losing);

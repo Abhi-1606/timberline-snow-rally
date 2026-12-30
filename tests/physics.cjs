@@ -35,9 +35,8 @@ for(const side of ['left','right']){
   assert.ok(Math.abs(car.slip)<.12 && Math.abs(car.yawRate)<.05);
 }
 assert.ok(Math.abs(slips[0]+slips[1])<1e-9);
-assert.equal(P.damageForImpact(16,false),0);
-assert.ok(P.damageForImpact(47,false)<P.damageForImpact(85,false));
-assert.equal(P.damageForImpact(600,true),50);
+assert.deepEqual([9,30,60,90,120,600].map(v=>P.damageForImpact(v)),[0,5,12,18,20,20]);
+assert.ok(P.damageForImpact(47)<P.damageForImpact(85));
 
 const Ebox={window:{}};
 vm.runInNewContext(fs.readFileSync('rally-effects.js','utf8'),Ebox);

@@ -30,7 +30,7 @@
     return {id:'canvas-tree-'+i,type:'tree',fraction:(i+.17+.12*Math.sin(i*14))/152,
       lane:side*(2.3+.95*(.5+.5*Math.sin(i*9.13))),radius:.23};
   });
-  const courseBoundary=d=>course.id==='whiteout'?FIELD_FENCE:course.width(d)+7.2;
+  const courseBoundary=d=>course.fence(d);
   const courseGap = (a,b) => ((a-b+TRACK_LENGTH/2)%TRACK_LENGTH+TRACK_LENGTH)%TRACK_LENGTH-TRACK_LENGTH/2;
   const keys = { left: false, right: false, gas: false, brake: false, handbrake: false };
   const keyboard = new Map(), touchButtons = new Map();
@@ -48,7 +48,8 @@
   let W = 0, H = 0, dpr = 1, last = 0, state = 'menu', countdown = 0;
   let player, racers, snow, elapsed, lapStarted, lapTimes, shake = 0, flash = 0;
   let recovery, recoveryQueue, pausedFrom;
-  let accumulator = 0, penalty = 0, resetUntil = 0, resetNoticeUntil = 0, resetNotice = '';
+  const pacing=window.rallyFrame.pacer(STEP),motion=window.rallyFrame.smoother(),scaling=window.rallyFrame.scaler();
+  let penalty = 0, resetUntil = 0, resetNoticeUntil = 0, resetNotice = '';
 
   const CAR_FRAME_WIDTH = 320;
   const CAR_FRAME_HEIGHT = 200;
@@ -57,9 +58,10 @@
   const CAR_FRAME_COUNT = 9;
   const winter = window.createWinterRendering();
   const audio = window.createRallyAudio();
-  const viewNames = { chase:'Standard Chase', close:'Close Chase', hood:'Hood', cockpit:'Cockpit', passenger:'Passenger' };
+  // Saved choices of the removed Close Chase and Passenger views fall back to Chase.
+  const viewNames = { chase:'Chase', hood:'Hood', cockpit:'Cockpit' };
   const viewModes = Object.keys(viewNames);
-  const canvasViews = ['chase','close','hood'];
+  const canvasViews = ['chase','hood'];
   const cameraStorageKey = 'timberline.camera';
   const camera = { mode:'chase', x:0, y:0, recoveryView:false };
   try {
@@ -91,7 +93,7 @@
   const effectKeys=['noise','normals','roughness','ao','hdri','shadows','reflection','sss','particles','volumetric','motionBlur','grade'];
   const effectName=id=>'fx_'+id;
   const effectDefaults=Object.fromEntries(effectKeys.map(id=>[effectName(id),true]));
-  const defaults={...effectDefaults,shadowMap:1,blurStrength:65,handling:1,master:85,engine:85,sfx:90,wind:70,rivals:75,interior:85,chaseDistance:1,mute:false,shake:true,fps:false,
+  const defaults={...effectDefaults,shadowMap:1,blurStrength:65,handling:1,master:85,engine:85,sfx:90,wind:70,rivals:75,interior:85,chaseDistance:1,lookReturn:100,mute:false,shake:true,fps:false,
     steer:100,look:100,hud:100,damage:2,wipers:1,fastTow:false,units:'KM/H',res:100,shadow:2,snow:2,world:2,detail:2,
     padDead:15,padSteer:100,vibration:true,touchMode:0,touchWheel:false,touchSize:100,touchOpacity:85,touchSensitivity:100,
     highContrast:false,colorSafe:false,reduced:false,shakeStrength:100,textSize:100,visualWarnings:true,adaptive:true,
@@ -113,7 +115,7 @@
   const {read,save}=storage;
   let padBindings=inputRules.validate(read('pad',null));
   let academyProgress=academyRules.progress(read('academy',null)), academyRun=null, academyComplete=false;
-  const limits={chaseDistance:[0,2],shadowMap:[0,2],blurStrength:[0,100],handling:[0,2],hud:[75,125],steer:[50,150],look:[50,150],padDead:[0,45],padSteer:[50,150],touchMode:[0,2],
+  const limits={chaseDistance:[0,2],shadowMap:[0,2],blurStrength:[0,100],handling:[0,2],hud:[75,125],steer:[50,150],look:[50,150],lookReturn:[50,200],padDead:[0,45],padSteer:[50,150],touchMode:[0,2],
     touchSize:[70,145],touchOpacity:[35,100],touchSensitivity:[50,150],textSize:[85,135],damage:[0,3],wipers:[0,2],ambience:[0,100],notesVolume:[0,100],notesTiming:[0,2],notesDetail:[0,1],notesVoiceId:[0,100]};
   const options={...defaults},stored=read('options',{});
   for(const [k,v] of Object.entries(defaults)){
@@ -217,6 +219,12 @@
   const liveCar=car=>!car.crashed&&!car.retired&&car.eliminatedAt==null;
   function ranking(){
     return [...racers,player].sort((a,b)=>competition.compare(a,b,GATE_SPACING));
+  }
+  // Same order as ranking(): rivals level with the driver count as ahead.
+  function playerRank(){
+    let rank=1;
+    for(let i=0;i<racers.length;i++)if(competition.compare(racers[i],player,GATE_SPACING)<=0)rank++;
+    return rank;
   }
   function stageStart(){
     if(!series||series.rounds.length>=5)return;
@@ -385,7 +393,7 @@
     studioCourse=null;studioFrame=null;studioShot=null;
     canvas.style.filter='';
     document.documentElement.classList.remove('studio-active');
-    overlayReady=false;accumulator=0;last=performance.now();
+    overlayReady=false;pacing.reset();last=performance.now();
     show(outsideStudio||'pause');
   }
   function raceMapFrame(data){
@@ -528,8 +536,8 @@
     }
   }
   let raceAssists={...assistance};
-  let frames=0,fpsAt=0,hudAt=0,warning='',warningEnd=0;
-  let renderScale=1, frameAverage=16.7, resolutionAt=0, lastMenuFrame=-Infinity;
+  let hudAt=0,warning='',warningEnd=0;
+  let renderScale=1, lastMenuFrame=-Infinity;
   const icons={
     setup:'M4 22V3m0 1c6-4 10 4 16 0v11c-6 4-10-4-16 0M9 3v11m6-9v11M4 9c6-4 10 4 16 0',
     settings:'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10M8 4h4v4H8zM14 10h4v4h-4zM7 16h4v4H7z',
@@ -563,12 +571,12 @@
         (scene3D?.ready?select('Shadow map resolution','shadowMap',['512 px','1024 px','2048 px'],options.shadowMap)+
           range('Motion blur strength','blurStrength')+window.WORDS.map(item=>toggle(item.name,effectName(item.id))).join(''):
           '<p>Simplified Canvas renderer active. WebGL graphics controls require an available WebGL context.</p>')+
-        toggle('Camera shake','shake')+toggle('FPS counter','fps')+fullscreenButton(),
+        toggle('Camera shake','shake')+toggle('Performance overlay','fps')+fullscreenButton(),
       Audio:()=>range('Master volume','master')+range('Engine','engine')+range('Rival engines','rivals')+range('Interior sound','interior')+range('Sound effects','sfx')+range('Wind','wind')+range('Trackside ambience','ambience')+toggle('Mute','mute'),
       Gameplay:()=>select('Damage','damage',damageModel.modes,options.damage)+
         select('Windshield wipers','wipers',['Off','Automatic','Manual'],options.wipers)+toggle('Condensed tow camera','fastTow')+
         button('assists-screen','Driving assists','small')+select('Handling preset','handling',['Arcade','Balanced','Simulation'],options.handling)+range('Steering sensitivity','steer',50,150)+select('Camera preference','view',supportedViews().map(k=>viewNames[k]),Math.max(0,supportedViews().indexOf(camera.mode)))+
-        (scene3D?select('Chase camera distance','chaseDistance',['Near','Normal','Far'],options.chaseDistance)+range('Look sensitivity','look',50,150):'')+range('HUD scale','hud',75,125)+select('Speed unit','units',['KM/H','MPH'],Number(options.units==='MPH')),
+        (scene3D?select('Chase camera distance','chaseDistance',['Near','Normal','Far'],options.chaseDistance)+range('Look sensitivity','look',50,150)+range('Return to centre speed','lookReturn',50,200):'')+range('HUD scale','hud',75,125)+select('Speed unit','units',['KM/H','MPH'],Number(options.units==='MPH')),
       Controls:()=>'<h3>Keyboard</h3>'+controls(true)+button('reset','Reset keyboard','small')+
         '<h3>Controller</h3><p>Press a button on a compatible controller to wake it. Bindings swap when an assigned button is chosen.</p>'+
         range('Left-stick dead zone','padDead',0,45)+range('Controller steering','padSteer',50,150)+toggle('Vibration','vibration')+
@@ -580,8 +588,7 @@
       Accessibility:()=>range('HUD scale','hud',75,125)+toggle('High-contrast HUD','highContrast')+
         toggle('Colorblind-friendly indicators','colorSafe')+toggle('Reduced motion','reduced')+
         toggle('Camera shake','shake')+range('Camera shake strength','shakeStrength')+
-        range('Menu text size','textSize',85,135)+select('Speed unit','units',['KM/H','MPH'],Number(options.units==='MPH'))+
-        toggle('Visual warnings','visualWarnings'),
+        range('Menu text size','textSize',85,135)+select('Speed unit','units',['KM/H','MPH'],Number(options.units==='MPH')),
       'Save Data':()=>'<p>Download your local career, settings, garage, ghost laps and records. Importing a backup replaces only the categories included in that file.</p>'+
         (storage.status()?'<p>'+storage.status()+'</p>':'')+button('export-save','Download backup','primary')+
         (state==='menu'?'<label class="save-file">Choose a backup to import <input id="save-import" type="file" accept=".json,application/json"></label>':'<p>Return to the main menu to import a backup.</p>')
@@ -828,7 +835,7 @@
         keys.map(key=>{
           const health=Math.round((1-current.condition[key])*100);
           return '<div class="career-repair-row"><span>'+damageModel.labels[key]+'</span><strong class="condition" data-condition="'+
-            (health<40?'critical':health<75?'warning':'good')+'">'+health+'%</strong>'+
+            (health<40?'critical':health<75?'warning':'good')+'">'+Math.ceil(health)+'%</strong>'+
             (current.condition[key]>0?button('repair-'+key+'-component','Repair'):'')+'</div>';
         }).join('')+'</section>').join('')+
       '</div><footer class="service-footer">'+button('repair-mechanical','Mechanical')+button('repair-tires','Tires')+
@@ -1058,7 +1065,7 @@
         button('garage-cancel','Keep customization','primary')+button('garage-reset','Restore factory setup'),
       settings,
       help:()=> (academyRun?'<p>'+academyRules.lessons[academyRun.index].instructions+'</p>':'')+controls(false)+
-        '<p>Pass each checkpoint in order. Hold brake at rest to reverse. Tap the handbrake while turning, then countersteer. Pace note 1 is the tightest corner and 6 is the fastest. Linked calls describe successive features. Recovery adds four seconds. Zero health ends your run.</p>'+(scene3D?'<p>Move the mouse or drag to look around inside the car.</p>':'')+back(),
+        '<p>Pass each checkpoint in order. Hold brake at rest to reverse. Tap the handbrake while turning, then countersteer. Pace note 1 is the tightest corner and 6 is the fastest. Linked calls describe successive features. Recovery adds four seconds. Zero health ends your run.</p>'+(scene3D?'<p>Move the mouse, drag, or use the right stick to look around from the hood or the cockpit. The view returns to the road by itself.</p>':'')+back(),
       records:recordsPage,
       library:()=>studioUI.library(libraryItems,{tracks:trackData.courses,cars:garage.cars,
         modes:[...competition.modes.map(item=>item.slice(0,2)),['career','Career']],filters:libraryFilters,message:libraryMessage,latest:latestReplay}),
@@ -1347,7 +1354,7 @@
       savePreferences();
       return show('setup',k);
     }
-    if(k==='view'){camera.mode=supportedViews()[i];camera.x=camera.y=0;}
+    if(k==='view'){camera.mode=supportedViews()[i];resetLook();}
     else if(k==='quality')Object.assign(options,presets[i]);
     else options[k]=k==='units'?['KM/H','MPH'][i]:k==='res'?resolutions[i]:i;
     apply();resize();show('settings',k);
@@ -1418,13 +1425,13 @@
     if(elapsed>=changeUntil&&change.textContent)change.textContent='';
   }
   function insideCar() {
-    return sceneActive && !player?.crashed && (renderedView === 'cockpit' || renderedView === 'passenger');
+    return sceneActive && !player?.crashed && renderedView === 'cockpit';
   }
 
   function syncCameraControls() {
     const mode = sceneActive || canvasViews.includes(camera.mode) ? camera.mode : 'chase';
     const display=player?.crashed&&!camera.recoveryView?'Recovery':viewNames[mode];
-    cameraButton.textContent=display==='Standard Chase'?'CHASE':display.toUpperCase();
+    cameraButton.textContent=display.toUpperCase();
     cameraButton.dataset.view=display;
     deviceHints();
     muteButton.title='Toggle sound ('+keyName(binds.mute)+')';
@@ -1437,8 +1444,7 @@
     const current = supported.includes(camera.mode) ? camera.mode : 'chase';
     camera.mode = supported[(supported.indexOf(current) + 1) % supported.length];
     camera.recoveryView = player.crashed;
-    camera.x = camera.y = 0;
-    touchLook = null;
+    resetLook();
     try { window.localStorage.setItem(cameraStorageKey,camera.mode); } catch { /* Optional preference. */ }
     cameraNotice.textContent = viewNames[camera.mode];
     cameraNoticeUntil = performance.now()+1750;
@@ -1492,7 +1498,8 @@
     roadState=weatherSystem.create(course);
     splitGrid.length=0;spokenNote=-Infinity;callingUntil=0;voice.stop();
     elapsed = 0; weatherNow=changeWeather(); lapStarted = 0; lapTimes = []; shake = 0; flash = 0;
-    accumulator = penalty = resetUntil = resetNoticeUntil = 0;
+    pacing.reset();
+    penalty = resetUntil = resetNoticeUntil = 0;
     player.nextGate = 1;
     resetNotice = '';
     countdownCue = '';
@@ -1548,15 +1555,15 @@
 
   function setPaused(paused) {
     if (paused && (state === 'racing' || state === 'countdown')) {
-      clearInputs();audio.silence();
-      accumulator = 0;
+      clearInputs();resetLook();audio.silence();
+      pacing.reset();
       flushProfile();
       pausedFrom = state;
       state = 'paused';
       show('pause');
     } else if (!paused && state === 'paused') {
       clearInputs();
-      accumulator = 0;
+      pacing.reset();
       state = pausedFrom;
       enterTrack();
       updateRecoveryPanel(recovery);
@@ -1685,6 +1692,13 @@
     return car === player ? car.x : car.lane;
   }
 
+  // Hard landings wear the suspension and tires. They never cost health.
+  function strainSuspension(car,energy){
+    if(runDamage===0||elapsed<(car.strainUntil??0))return;
+    car.strainUntil=elapsed+650;
+    damageModel.impact(car.damage??=damageModel.clean(),energy,{type:'landing'});
+    car.damageFactors=damageModel.factors(car.damage,runDamage);
+  }
   function damageCar(car, amount, contact) {
     if(amount>0&&recorder&&!car.crashed&&!car.finished&&elapsed>=(car.recordedContactUntil??0)){
       car.recordedContactUntil=elapsed+650;
@@ -1695,7 +1709,7 @@
     car.impactUntil = elapsed + 650;
     car.damage??=damageModel.clean();
     const beforeGlass=car.damage.glass,beforeTire=car.damage.tires;
-    const zone=damageModel.impact(car.damage,(Math.min(50,amount)/105)*(runDamage===3?1.32:1),contact);
+    const zone=damageModel.impact(car.damage,(Math.min(50,amount)/100)*(runDamage===3?1.32:1),contact);
     car.damageFactors=damageModel.factors(car.damage,runDamage);
     if(runDamage>=2)car.health=Math.max(0,car.health-Math.min(50,amount*(runDamage===3?1.21:1)));
     if(car===player){
@@ -1703,20 +1717,16 @@
       if(beforeTire<.47&&car.damage.tires>=.47)audio.mechanical('tire');
     }
     car.impactZone=zone;
-    if(runDamage===3&&amount>=46&&car.health<23&&Math.abs(contact?.nx??0)>.88){
+    if(runDamage===3&&amount>=18&&car.health<23&&Math.abs(contact?.nx??0)>.88){
       car.rollover=Math.sign(contact.nx);
       car.health=0;
     }
-    if (car === player || Math.abs(car.distance - player.distance) < 250) audio.impact(Math.min(1, amount / 48),contact?.type);
+    if (car === player || Math.abs(car.distance - player.distance) < 250) audio.impact(Math.min(1, amount / 21),contact?.type);
     if (car === player) {
-      shake = 6 + amount * .34;
-      flash = .09 + amount * .004;
-      car.impactVisual = Math.min(1.5, amount / 28);
-      if(inputDevice==='controller'&&options.vibration)controller.vibrate(amount/48);
-      if(options.visualWarnings&&amount>=8){
-        resetNotice='IMPACT · '+(damageModel.labels[zone]??'Vehicle damage');
-        resetNoticeUntil=elapsed+1350;
-      }
+      shake = 6 + amount * .8;
+      flash = .09 + amount * .009;
+      car.impactVisual = Math.min(1.5, amount / 13);
+      if(inputDevice==='controller'&&options.vibration)controller.vibrate(amount/21);
       if(mode==='career')storeCareerCondition();
     }
     if (car.health > 0) return true;
@@ -1809,10 +1819,13 @@
     return {...pose,yaw:yaw??heading};
   }
 
+  const footprints=new WeakMap(),plainSize=[1,1,1];
   function recoveryFootprint(car){
-    const [sx,,sz]=car.spec?.size??[1,1,1];
+    const size=car.spec?.size??plainSize;
+    let shape=footprints.get(size);
     // Keep the contact envelope consistent with the race collision footprint.
-    return {wide:.94*sx,long:2.01*sz};
+    if(!shape)footprints.set(size,shape=Object.freeze({wide:.94*size[0],long:2.01*size[2]}));
+    return shape;
   }
 
   function recoveryVehicles(target,distance){
@@ -2017,6 +2030,25 @@
       !(cable&&winch.overlaps(pose,footprint,cable));
   }
 
+  // A car that reaches the tow truck or its crew slows within about .3 s and is nudged back out of their way.
+  function easeClear(car,dt){
+    car.speed*=Math.exp(-dt/.09);
+    if(Math.abs(car.speed)<.4)car.speed=0;
+    car.recoil=physics.RECOIL;
+    const heading=course.heading(car.distance),pose=recoveryPose(car.distance,laneOf(car));
+    let nearest=recovery.truck,gap=Math.hypot(pose.x-nearest.x,pose.z-nearest.z)-3;
+    for(const actor of [recovery.worker,recovery.worker2,recovery.driverActor]){
+      if(!actor)continue;
+      const d=Math.hypot(pose.x-actor.x,pose.z-actor.z);
+      if(d<gap){gap=d;nearest=actor;}
+    }
+    const dx=pose.x-nearest.x,dz=pose.z-nearest.z,m=Math.hypot(dx,dz)||1,push=1.4*dt/m;
+    const across=(dx*Math.cos(heading)-dz*Math.sin(heading))*push,along=(dx*Math.sin(heading)+dz*Math.cos(heading))*push;
+    const limit=(courseBoundary(car.distance)-2.2)/5,lane=competition.clamp(laneOf(car)+across/5,-limit,limit);
+    car.distance+=along*course.ratio;
+    if(car===player)car.x=lane;else car.lane=lane;
+  }
+
   function resetOnTrack(force=false) {
     if(state!=='racing'||player.finished||player.eliminatedAt!=null||(!force&&player.recoveryRequested))return false;
     if(mode==='practice'){
@@ -2109,13 +2141,14 @@
   }
 
   let rivalTraffic=[];
-  function moveCanvasCar(car,rotation,travel){
+  function moveCanvasCar(car,rotation,travel){return physics.sweepSteps(car,rotation,travel,course,sweepCanvasCar);}
+  function sweepCanvasCar(car,rotation,travel){
     const d=car.distance;
     // The Canvas fallback keeps a heading relative to its projected road.
     const heading = car.yaw*Math.PI/180+rotation;
     const dx=Math.sin(heading+car.slip)*travel/course.ratio;
     const dz=Math.cos(heading+car.slip)*travel/course.ratio;
-    const start=laneOf(car)*5,end=start+dx;
+    const start=(car.x??car.lane)*5,end=start+dx;
     let hit=null;
     const [sx,,sz]=car.spec.size;
     const limit=courseBoundary(d)-Math.abs(Math.cos(heading))*.94*sx-Math.abs(Math.sin(heading))*1.87*sz;
@@ -2191,7 +2224,8 @@
         const response=physics.impactResponse(r.speed,r.slip,hit.nx,hit.nz,hit.type,r.spec.mass);
         if(response){
           if(r.fieldContact?.id!==hit.id||elapsed>=r.fieldContact.until){
-            damageCar(r,physics.damageForImpact(response.impact*(hit.type==='snowbank'?.70:1),true),hit);
+            if(hit.type!=='snowbank')damageCar(r,physics.damageForImpact(response.approach),hit);
+            if(response.approach>10)r.recoil=physics.RECOIL;
             r.fieldContact={id:hit.id,until:elapsed+1000};
           }
           if(!r.crashed){r.speed=response.speed;r.slip=response.slip;}
@@ -2246,9 +2280,10 @@
       }
     }
     if(closing<5)return;
-    const amount=physics.damageForImpact(closing*.76,false);
-    damageCar(a,amount,{type:'vehicle',nx:side?sign:0,nz:side?0:sign});
-    damageCar(b,amount,{type:'vehicle',nx:side?-sign:0,nz:side?0:-sign});
+    const amount=physics.damageForImpact(closing)*physics.CAR_DAMAGE*2/(a.spec.mass+b.spec.mass);
+    if(closing>10)a.recoil=b.recoil=physics.RECOIL;
+    damageCar(a,amount*b.spec.mass,{type:'vehicle',nx:side?sign:0,nz:side?0:sign});
+    damageCar(b,amount*a.spec.mass,{type:'vehicle',nx:side?-sign:0,nz:side?0:-sign});
   }
   function updateWindshield(dt){
     if(!player||state!=='racing')return;
@@ -2277,13 +2312,15 @@
     const frost=player.frost??0;
     const damage=player.damage?.glass??0;
     if(frost<.018&&damage===0&&weatherNow.snow<.05)return;
-    const passenger=renderedView==='passenger';
-    const bottom=H*(passenger?.61:.52)+camera.y*H*.14;
-    const top=H*.10+camera.y*H*.12;
+    // The glass slides away on screen as the driver turns their head.
+    const {yaw=0,pitch=0}=scene3D.viewState();
+    if(Math.abs(yaw)>.95)return;
+    const bottom=H*.52,top=H*.10;
     ctx.save();
+    ctx.translate(-Math.tan(yaw)*H*.688,Math.tan(pitch)*H*.688);
     ctx.beginPath();
-    ctx.moveTo(W*.28+camera.x*W*.25,top);ctx.lineTo(W*.97+camera.x*W*.15,top);
-    ctx.lineTo(W*1.02,bottom);ctx.lineTo(W*.18+camera.x*W*.25,bottom);ctx.closePath();ctx.clip();
+    ctx.moveTo(W*.28,top);ctx.lineTo(W*.97,top);
+    ctx.lineTo(W*1.02,bottom);ctx.lineTo(W*.18,bottom);ctx.closePath();ctx.clip();
     if(frost>=.018){
       const fog=ctx.createLinearGradient(0,top,0,bottom);
       fog.addColorStop(0,`rgba(204,225,237,${frost*.12})`);
@@ -2316,7 +2353,7 @@
       }
     }
     if(damage>.08){
-      const x=W*(.58+(camera.x*.09)),y=top+(bottom-top)*.68;
+      const x=W*.58,y=top+(bottom-top)*.68;
       ctx.strokeStyle=`rgba(214,235,248,${Math.min(.83,damage*2)})`;ctx.lineWidth=1.2;
       for(let i=0;i<Math.round(4+damage*6);i++){
         const a=i*1.94,reach=H*(.03+damage*.12)*(1+(i%3)*.28);
@@ -2367,11 +2404,12 @@
     const sideways=hit.nx*Math.cos(currentHeading)-hit.nz*Math.sin(currentHeading);
     const otherNormal=hit.nx*Math.sin(rivalHeading)+hit.nz*Math.cos(rivalHeading);
     const massShare=rival.spec.mass/(player.spec.mass+rival.spec.mass);
-    player.speed+=relative*approach*massShare*1.12;
+    player.speed=physics.contactSpeed(player.speed,relative,approach*massShare*1.12);
     player.slip+=sideways*approach*.006;
-    if(!rival.crashed)rival.speed=Math.max(0,rival.speed-otherNormal*approach*(1-massShare)*1.12);
-    damageCar(player,physics.damageForImpact(approach*Math.sqrt(massShare*2),false),{nx:sideways,nz:relative,type:'vehicle'});
-    damageCar(rival,physics.damageForImpact(approach*Math.sqrt((1-massShare)*2),false),
+    if(!rival.crashed)rival.speed=Math.max(0,physics.contactSpeed(rival.speed,-otherNormal,approach*(1-massShare)*1.12));
+    if(approach>10)player.recoil=rival.recoil=physics.RECOIL;
+    damageCar(player,physics.damageForImpact(approach)*physics.CAR_DAMAGE*massShare*2,{nx:sideways,nz:relative,type:'vehicle'});
+    damageCar(rival,physics.damageForImpact(approach)*physics.CAR_DAMAGE*(1-massShare)*2,
       {nx:-(hit.nx*Math.cos(rivalHeading)-hit.nz*Math.sin(rivalHeading)),nz:-otherNormal,type:'vehicle'});
   }
 
@@ -2469,7 +2507,7 @@
       const previousRivalDistance=r.distance,previousRivalLane=r.lane;
       if(!r.crashed){
         driveRival(r,dt);
-        if(!recoverySpace(r)){r.distance=previousRivalDistance;r.lane=previousRivalLane;r.speed=0;r.decideAt=0;}
+        if(!recoverySpace(r)){r.distance=previousRivalDistance;r.lane=previousRivalLane;easeClear(r,dt);r.decideAt=0;}
       }
       playerRivalContact(r,{distance:previousDistance,lane:previousLane,rivalDistance:previousRivalDistance,rivalLane:previousRivalLane},dt);
     });
@@ -2492,7 +2530,7 @@
     });
     updateRecovery(dt);
 
-    player.rank=ranking().indexOf(player)+1;
+    player.rank=playerRank();
     if(recorder){
       recorder.integrate(recordCars,dt,player.crashed||player.recoveryStamp!==previousRecoveryStamp?0:
         Math.hypot((player.distance-previousDistance)/course.ratio,(player.x-previousLane)*5),player.surface);
@@ -2513,7 +2551,7 @@
     for(const r of racers)r.ahead=competition.compare(r,player,GATE_SPACING)<0;
     if(state==='racing'){
       checkGate(previousDistance);
-      if(state==='racing')player.rank=ranking().indexOf(player)+1;
+      if(state==='racing')player.rank=playerRank();
     }
     if(state==='racing'&&academyRun&&!academyComplete){
       const result=academyRules.observe(academyRun,player,drivingInput,player.nextGate,course,dt,previousDistance);
@@ -2562,8 +2600,7 @@
     if(player.landing>2.1){
       player.yawRate*=.78;
       shake=Math.max(shake,player.landing*.8);
-      if(player.landing>3.8)damageCar(player,(player.landing-3.6)*2.1,{type:'landing'});
-      if(player.crashed)return;
+      if(player.landing>3.8)strainSuspension(player,(player.landing-3.6)*.02);
     }
     const pedalLag=1-Math.exp(-22*dt);
     player.gasPedal=(player.gasPedal??0)+(drivingInput.gas-(player.gasPedal??0))*pedalLag;
@@ -2581,8 +2618,7 @@
     }
     if(!recoverySpace(player)){
       Object.assign(player,previous);
-      player.speed=0;
-      player.throttle=0;
+      easeClear(player,dt);
     }
     if (impact) {
       const response=physics.impactResponse(player.speed,player.slip,impact.nx,impact.nz,impact.type,player.spec.mass);
@@ -2592,14 +2628,11 @@
         shake=Math.max(shake,2.5+response.impact*.16);
         player.impactVisual=Math.max(player.impactVisual??0,Math.min(1.2,response.impact/36));
       }
-      if(fresh && response.impact>16){
+      if(fresh && response.approach>10){
         player.fieldContact={id:impact.id,until:elapsed+1000};
-        const amount=physics.damageForImpact(response.impact*(impact.type==='snowbank'?.70:1),true);
-        damageCar(player,amount,impact);
-        if(!player.crashed){
-          resetNotice=impact.type==='fence'?'FENCE CONTACT':impact.type==='tree'?'TREE CONTACT':'ROCK CONTACT';
-          resetNoticeUntil=elapsed+900;
-        }
+        player.recoil=physics.RECOIL;
+        // A snowbank is soft: it slows the car and costs no health.
+        if(impact.type!=='snowbank')damageCar(player,physics.damageForImpact(response.approach),impact);
       }
       if(!player.crashed){
         player.speed=response.speed;
@@ -2719,11 +2752,12 @@
     const sample=competition.sampleAt(ghost.samples,elapsed-lapStarted);
     return sample&&elapsed-lapStarted<=ghost.time?{distance:sample[1],lane:sample[2],yaw:sample[3]}:null;
   }
+  let shownRevs=-1;
   function updateHUD() {
     const speed = Math.abs(player.speed);
     player.surface=surfaceNow(player.distance,player.x);
     setText(ui.speed,String(Math.round(speed*(options.units==="MPH"?.621371:1))).padStart(3,'0'));
-    const rpm=physics.rpm(player);setText(rev,rpm+' RPM');ui.speedFill.style.width=rpm/80+'%';
+    const rpm=physics.rpm(player);setText(rev,rpm+' RPM');if(shownRevs!==rpm){shownRevs=rpm;ui.speedFill.style.width=rpm/80+'%';}
     setText(ui.gear,player.gear < 0 ? 'R' : player.gear || 'N');
     setText(ui.surface,trackData.surfaces[player.surface].toUpperCase());
     const concerns=Object.entries(player.damage??{}).filter(([key,value])=>['engine','brakes','steering','tires','suspension','transmission'].includes(key)&&value>.38);
@@ -2735,7 +2769,7 @@
     if (ui.health.value !== player.health || !ui.healthValue.textContent) {
       ui.health.value = player.health;
       ui.health.dataset.level = player.health <= 25 ? 'critical' : player.health <= 55 ? 'low' : 'good';
-      setText(ui.healthValue,player.health + '%');
+      setText(ui.healthValue,Math.ceil(player.health) + '%');
     }
     setText(ui.best,lapTimes?.length ? formatTime(Math.min(...lapTimes)) : '--:--.---');
     navigation();
@@ -2877,7 +2911,7 @@
     ctx.fillRect(0,0,W,H*.64);
     ctx.globalAlpha=1;
     const progress = (player?.distance || 0) / 900;
-    const framing = mode === 'hood' ? [.41,.88,780,.98,0,1] : mode === 'close' ?
+    const framing = mode === 'hood' ? [.41,.88,780,.98,0,1] : mode === 'closer' ?
       [.43,.74,865,.86,1.38,0] : [.46,.58,950,.84,1,0];
     const ease = motion ? 1-Math.exp(-10*dt) : 1;
     for (const [i,key] of ['horizon','width','reach','carY','scale','hood'].entries()) {
@@ -3107,16 +3141,10 @@
       if(renderScale!==1){renderScale=1;resize();}
       return;
     }
-    if((state!=='racing'&&state!=='countdown')||period<=0||period>=2500)return;
-    // Very slow frames weigh more, so a struggling device sheds resolution within a second or two.
-    const slow=period>=120;
-    frameAverage+=(Math.min(period,350)-frameAverage)*(slow?.35:.065);
-    if(now-resolutionAt<1200)return;
-    const minimum=Math.max(.56,36/options.res);
-    const next=frameAverage>29?Math.max(minimum,renderScale-(slow?.22:.10)):
-      frameAverage<19.2?Math.min(1,renderScale+.07):renderScale;
+    if(state!=='racing'&&state!=='countdown')return;
+    const next=scaling.next(now,period,renderScale,Math.max(.56,36/options.res));
     if(next===renderScale)return;
-    renderScale=next;resolutionAt=now;resize();
+    renderScale=next;resize();
   }
 
   // On the grid the engine answers the pedal. Left alone, the driver blips it and holds the revs for the start.
@@ -3143,27 +3171,62 @@
       return [{id:car.id,vehicle:car.driver.vehicle,distance,x:x*c-z*s,ahead:x*s+z*c>0,closing:car.closing,rpm:revs,throttle:car.throttle}];
     });
   }
-  // The chase view only leans while the mouse or finger moves, then eases back to the road.
-  let lookMovedAt=-Infinity;
+  // Looking around works the same in every view: the mouse, a finger or the right stick turns the head, and it eases
+  // back to the road shortly after they stop. The 3D engine turns -1…1 into each view's own angles.
+  const LOOK_PIXEL={chase:.004,hood:.004,cockpit:.0016}, LOOK_WAIT=300, LOOK_SLACK=4;
+  let lookMovedAt=-Infinity,lookSlack=0;
+  function resetLook(){camera.x=camera.y=0;touchLook=null;lookMovedAt=-Infinity;lookSlack=0;}
+  function lookBy(dx,dy,gain=1){
+    const now=performance.now();
+    // A bumped mouse does nothing: a turn starts only after a few pixels of travel.
+    if(now-lookMovedAt>LOOK_WAIT&&(lookSlack+=Math.abs(dx)+Math.abs(dy))<LOOK_SLACK)return;
+    lookSlack=0;lookMovedAt=now;
+    const step=(LOOK_PIXEL[camera.mode]??.004)*options.look/100*gain;
+    camera.x=clampLook(camera.x+Math.max(-90,Math.min(90,dx))*step);
+    camera.y=clampLook(camera.y-Math.max(-90,Math.min(90,dy))*step*(camera.mode==='cockpit'?1.6:1));
+  }
   function settleLook(dt){
-    if(camera.mode!=='chase'&&camera.mode!=='close'||touchLook||performance.now()-lookMovedAt<300)return;
-    const keep=Math.exp(-dt/.16);
+    const stick=inputDevice==='controller'?padInput.look:null;
+    if(stick&&(stick.x||stick.y)){
+      const ease=1-Math.exp(-9*dt);
+      camera.x+=(stick.x-camera.x)*ease;camera.y+=(-stick.y-camera.y)*ease;
+      lookMovedAt=performance.now();return;
+    }
+    if(performance.now()-lookMovedAt<LOOK_WAIT)return;
+    const keep=Math.exp(-dt/(.16*100/options.lookReturn));
     camera.x=Math.abs(camera.x)<.004?0:camera.x*keep;
     camera.y=Math.abs(camera.y)<.004?0:camera.y*keep;
   }
 
+  let overlay=null,slowNotice=false;
+  function stepRace(lastStep){
+    if(lastStep&&state==='racing'){
+      motion.remember(player);
+      for(let i=0;i<racers.length;i++)motion.remember(racers[i]);
+    }
+    update(STEP);
+  }
+  function showBetween(alpha){
+    motion.ratio=course.ratio;
+    motion.show(player,alpha);
+    for(let i=0;i<racers.length;i++)if(!racers[i].finished&&!racers[i].retired)motion.show(racers[i],alpha);
+    elapsed-=(1-alpha)*STEP*1000;
+  }
+  function suggestPreset(){
+    slowNotice=true;
+    cameraNotice.textContent='This device is struggling. A lower preset in Settings → Graphics will run better.';
+    cameraNoticeUntil=performance.now()+6000;
+    cameraNotice.hidden=false;
+  }
   function loop(now) {
     const period=last?now-last:0;
-    const dt = Math.max(0,Math.min(.10,period/1000));
+    const dt = Math.max(0,Math.min(.10,period/1000)),began=performance.now();
     last = now;
     if(studio.active){renderStudio(now,Math.min(.25,Math.max(0,period/1000)));requestAnimationFrame(loop);return;}
     pollController();
     if (state === 'racing'||state==='countdown'||(!sceneActive&&state==='menu')) {
-      accumulator += dt;
-      while (accumulator + 1e-9 >= STEP) {
-        accumulator -= STEP;
-        update(STEP);
-      }
+      pacing.advance(period/1000,stepRace);
+      if(pacing.behind>2.5&&!slowNotice&&state==='racing')suggestPreset();
       // Run the same race, traffic and tow steps in less wall time while the driver has no control.
       if(state==='racing'&&recovery?.condensed&&recovery.target===player&&player.crashed&&recovery.phase!=='blocked'){
         const deadline=performance.now()+6;
@@ -3191,18 +3254,18 @@
       crowd:state==='racing'&&scene3D?.crowdNear(player), interior:insideCar(),
       active: (state === 'racing' || state === 'countdown'&&countdown<2.5) && liveCar(player)
     });
-    if(!options.fps){frames=0;fpsAt=now;}
-    else if(++frames && now-fpsAt>=650){
-      $('#fps').textContent=Math.round(frames*1000/(now-fpsAt))+' FPS';frames=0;fpsAt=now;
-    }
     player.displaySpeed=Math.abs(player.speed)*(options.units==='MPH'?.621371:1);
     const intro=state==='countdown'&&countdown>1.85?Math.min(1,(countdown-1.85)/1.35):0;
     const showcase=state==='finished'&&!player.retired&&!player.crashed&&!recovery;
+    // Between two physics steps, draw the cars and the clock in between as well.
+    const smooth=state==='racing',exactElapsed=elapsed;
+    if(smooth)showBetween(pacing.alpha);
     const active = scene3D?.render({
       options,now,renderScale,day:trackData.daylight[dayMode],conditions:weatherNow,intro,showcase,shake,ghost:ghostPose(),guidance,garage:screen.startsWith("garage")||screen==='service'?orbit:null,serviceCondition:screen==='service'?activeServiceBook().cars[garageSave.selected].condition:null,
       player,racers,recovery,roadState,testActive,testSurface,flame:audio.flame,state:showcase?'menu':state,motion:!reducedMotion(),width:W,height:H,
       calling:elapsed<callingUntil,dt:state === 'paused' ? 0 : dt, elapsed, camera, steering
     }) ?? false;
+    if(smooth){motion.restore();elapsed=exactElapsed;}
     const fallbackMode = state !== 'menu' && (!player.crashed || camera.recoveryView) && canvasViews.includes(camera.mode)
       ? camera.mode : 'chase';
     const view = active ? scene3D.viewState() : {mode:fallbackMode,veil:0};
@@ -3239,8 +3302,13 @@
         const angle=Math.sin(orbit.yaw)*24;
         const scale=Math.min(W,H)/235*7.3/orbit.zoom;
         drawCar(W*(W>800?.68:.50),H*(W>800?.68:.38),scale,0,angle,false,player.vehicle);
-      }else render(dt,fallbackMode);
+      }else{
+        if(smooth)showBetween(pacing.alpha);
+        render(dt,fallbackMode);
+        if(smooth){motion.restore();elapsed=exactElapsed;}
+      }
     }
+    if(options.fps)(overlay??=window.rallyFrame.monitor($('#fps')))(now,period,performance.now()-began,scene3D?.draws?.());
     requestAnimationFrame(loop);
   }
 
@@ -3368,7 +3436,7 @@
   });
   function leaveFocus() {
     focused=false;
-    studio.release();studio.pause();
+    studio.release();studio.pause();resetLook();
     if(!studio.active)clearInputs();voice.stop();
     if(state==='racing'||state==='countdown')setPaused(true);
   }
@@ -3383,24 +3451,15 @@
   const clampLook = value => Math.max(-1, Math.min(1, value));
   window.addEventListener('pointermove', e => {
     if (e.target.closest?.('button,#fx-panel') || (state !== 'racing' && state !== 'countdown')) return;
-    const chasing=(camera.mode==='chase'||camera.mode==='close')&&!insideCar();
-    if (e.pointerType === 'mouse' && chasing) {
-      const dx=e.movementX||0,dy=e.movementY||0;
-      if(Math.abs(dx)+Math.abs(dy)<2)return;
-      lookMovedAt=performance.now();
-      camera.x=clampLook(camera.x+dx*.00004*options.look);
-      camera.y=clampLook(camera.y-dy*.00004*options.look);
-    } else if (e.pointerType === 'mouse') {
-      camera.x = clampLook((e.clientX / Math.max(1,W) - .5) * .020*options.look);
-      camera.y = clampLook((.5 - e.clientY / Math.max(1,H)) * .018*options.look);
-    } else if (touchLook?.id === e.pointerId) {
-      camera.x = clampLook(touchLook.yaw + (e.clientX - touchLook.x) * .00007*options.look);
-      camera.y = clampLook(touchLook.pitch - (e.clientY - touchLook.y) * .00007*options.look);
+    if (e.pointerType === 'mouse') lookBy(e.movementX||0,e.movementY||0);
+    else if (touchLook?.id === e.pointerId) {
+      lookBy(e.clientX-touchLook.x,e.clientY-touchLook.y,1.75);
+      touchLook.x=e.clientX;touchLook.y=e.clientY;
     }
   });
   canvas.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch' || (state !== 'racing' && state !== 'countdown') || touchLook) return;
-    touchLook = { id:e.pointerId, x:e.clientX, y:e.clientY, yaw:camera.x, pitch:camera.y };
+    touchLook = { id:e.pointerId, x:e.clientX, y:e.clientY };
     canvas.setPointerCapture(e.pointerId);
   });
   for (const type of ['pointerup','pointercancel']) window.addEventListener(type, e => {
@@ -3488,5 +3547,7 @@
   sceneCanvas.addEventListener('webglcontextlost',refreshContext);
   sceneCanvas.addEventListener('webglcontextrestored',refreshContext);
   reduceMotion.addEventListener?.('change',()=>{document.documentElement.dataset.motion=reducedMotion()?'off':'on';overlayReady=false;});
-  resize(); setupSavedRace(); syncEnvironment(); resetRace(); apply();show("home"); requestAnimationFrame(loop);
+  resize(); setupSavedRace(); syncEnvironment(); resetRace(); apply();show("home");
+  // Marks the first drawn frame, so tests and tools know the menu is ready to use.
+  requestAnimationFrame(now=>{loop(now);document.documentElement.dataset.ready='yes';});
 })();

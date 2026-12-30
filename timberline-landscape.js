@@ -474,10 +474,61 @@ window.buildTimberlineLandscape = function ({mesh,triangle,quad,rgb,hash,surface
       sources.push({point:[p[0],p[1]-1.5,p[2]],seed:i*52,type:'cloud'});
     }
   }
+  // Spectators are modelled once per coat and arm position, then only placed while driving.
+  const POSES=24,figures=new Map();
+  function figure(coat,marshal,pose,fine){
+    const key=coat.join()+marshal+pose+fine;
+    if(figures.has(key))return figures.get(key);
+    const solid=[],raise=pose/(POSES-1),spot=(x,y,z)=>[x,y,z];
+    // Tapered, rounded limbs replace the old box figures.
+    const limb=(a,b,ra,rb,color,flat=1)=>{
+      const sides=fine?7:5;
+      for(let i=0;i<sides;i++){
+        const q=i*tau/sides,n=(i+1)*tau/sides;
+        const v=(o,r,g)=>spot(o[0]+Math.cos(g)*r,o[1],o[2]+Math.sin(g)*r*flat);
+        quad(solid,v(a,ra,q),v(a,ra,n),v(b,rb,n),v(b,rb,q),color);
+        triangle(solid,v(b,rb,q),v(b,rb,n),spot(b[0],b[1]+rb*.35,b[2]),color);
+      }
+    };
+    for(const side of [-1,1]){
+      limb([side*.10,.06,0],[side*.09,.78,0],.075,.095,paint.ink);
+      limb([side*.10,0,.05],[side*.10,.12,.03],.10,.075,paint.bark,1.35);
+    }
+    limb([0,.72,0],[0,1.12,0],.185,.215,coat,.72);
+    limb([0,1.12,0],[0,1.42,0],.215,.10,coat,.72);
+    limb([0,1.42,.01],[0,1.57,.015],.085,.105,rgb('#c99a7d'));
+    limb([0,1.55,0],[0,1.70,0],.118,.070,marshal?paint.lime:mix(coat,paint.white,.45));
+    for(const side of [-1,1]){
+      const lifted=raise*(marshal||side===1?1:.35),elbow=[side*(.31+lifted*.06),1.06+lifted*.30,.07],hand=[side*(.28+lifted*.12),.84+lifted*.90,.14];
+      const arm=(a,b,ra,rb)=>{
+        for(let i=0;i<4;i++){
+          const q=i*tau/4,n=(i+1)*tau/4,v=(o,r,g)=>spot(o[0]+Math.cos(g)*r,o[1]+Math.sin(g)*r*.4,o[2]+Math.sin(g)*r);
+          quad(solid,v(a,ra,q),v(a,ra,n),v(b,rb,n),v(b,rb,q),coat);
+        }
+      };
+      arm([side*.21,1.33,0],elbow,.068,.058);arm(elbow,hand,.058,.044);
+      limb([hand[0],hand[1]-.03,hand[2]],[hand[0],hand[1]+.06,hand[2]],.045,.035,paint.ink);
+      if(marshal&&side===1){
+        const [fx,fy,fz]=hand;
+        quad(solid,spot(fx,fy,fz),spot(fx+.38,fy+.10,fz),spot(fx+.36,fy+.40,fz+.05),spot(fx,fy+.36,fz),paint.lime);
+      }
+    }
+    const net=mesh(solid);
+    figures.set(key,net);
+    return net;
+  }
+  // Grows once, then every frame writes over the last one.
+  const writer=size=>({data:new Float32Array(size),length:0,
+    push(a,b,c,d,e,f){
+      if(this.length+6>this.data.length)return;
+      const o=this.length,t=this.data;t[o]=a;t[o+1]=b;t[o+2]=c;t[o+3]=d;t[o+4]=e;t[o+5]=f;this.length+=6;
+    }});
+  const flagData=writer(flags.length*108+6),airData=writer(380*6),people=[];
   function animate({eye,forward,time,wind,motion,detail,density,snow}){
-    const solid=[],particles=[];
+    const solid=flagData,particles=airData;
+    solid.length=particles.length=0;
     const [x,y,z]=eye;
-    const near=(p,range)=>Math.hypot(p[0]-x,p[2]-z)<range&&
+    const near=(p,range)=>(p[0]-x)*(p[0]-x)+(p[2]-z)*(p[2]-z)<range*range&&
       (p[0]-x)*forward[0]+(p[1]-y)*forward[1]+(p[2]-z)*forward[2]>-10;
     for(const {row,x,h,side,color} of flags){
       if(!near(surface(row,x,h),detail?110:78))continue;
@@ -487,46 +538,18 @@ window.buildTimberlineLandscape = function ({mesh,triangle,quad,rgb,hash,surface
         quad(solid,flag(a,0),flag(b,0),flag(b,-.50),flag(a,-.50),color);
       }
     }
-    for(const {point:p,row,seed,marshal} of watchers){
+    let shown=0;
+    for(const watcher of watchers){
+      const {point:p,row,seed,marshal}=watcher;
       if(!near(p,detail?91:63))continue;
-      const coat=marshal?paint.amber:[paint.red,paint.slate,paint.ice,paint.wood,paint.pineBlue][Math.floor(seed*7)%5];
-      const turn=Math.atan2(row.right[0],row.right[2])+(hash(seed)-.5)*.7,c=Math.cos(turn),s=Math.sin(turn);
-      const lift=motion?.012*Math.sin(time*2.2+seed*3):0;
-      const spot=(x,y,z)=>[p[0]+x*c+z*s,p[1]+y+(y>.6?lift:0),p[2]+z*c-x*s];
-      // Tapered, rounded limbs replace the old box figures.
-      const limb=(a,b,ra,rb,color,flat=1)=>{
-        const sides=detail?7:5;
-        for(let i=0;i<sides;i++){
-          const q=i*tau/sides,n=(i+1)*tau/sides;
-          const v=(o,r,g)=>spot(o[0]+Math.cos(g)*r,o[1],o[2]+Math.sin(g)*r*flat);
-          quad(solid,v(a,ra,q),v(a,ra,n),v(b,rb,n),v(b,rb,q),color);
-          triangle(solid,v(b,rb,q),v(b,rb,n),spot(b[0],b[1]+rb*.35,b[2]),color);
-        }
-      };
-      for(const side of [-1,1]){
-        limb([side*.10,.06,0],[side*.09,.78,0],.075,.095,paint.ink);
-        limb([side*.10,0,.05],[side*.10,.12,.03],.10,.075,paint.bark,1.35);
+      if(!watcher.look){
+        const turn=Math.atan2(row.right[0],row.right[2])+(hash(seed)-.5)*.7,c=Math.cos(turn),s=Math.sin(turn);
+        watcher.look={coat:marshal?paint.amber:[paint.red,paint.slate,paint.ice,paint.wood,paint.pineBlue][Math.floor(seed*7)%5],right:[c,0,-s],forward:[s,0,c]};
       }
-      limb([0,.72,0],[0,1.12,0],.185,.215,coat,.72);
-      limb([0,1.12,0],[0,1.42,0],.215,.10,coat,.72);
-      limb([0,1.42,.01],[0,1.57,.015],.085,.105,rgb('#c99a7d'));
-      limb([0,1.55,0],[0,1.70,0],.118,.070,marshal?paint.lime:mix(coat,paint.white,.45));
-      const raise=motion?.5+.5*Math.sin(time*4+seed):.09;
-      for(const side of [-1,1]){
-        const lifted=raise*(marshal||side===1?1:.35),elbow=[side*(.31+lifted*.06),1.06+lifted*.30,.07],hand=[side*(.28+lifted*.12),.84+lifted*.90,.14];
-        const arm=(a,b,ra,rb)=>{
-          for(let i=0;i<4;i++){
-            const q=i*tau/4,n=(i+1)*tau/4,v=(o,r,g)=>spot(o[0]+Math.cos(g)*r,o[1]+Math.sin(g)*r*.4,o[2]+Math.sin(g)*r);
-            quad(solid,v(a,ra,q),v(a,ra,n),v(b,rb,n),v(b,rb,q),coat);
-          }
-        };
-        arm([side*.21,1.33,0],elbow,.068,.058);arm(elbow,hand,.058,.044);
-        limb([hand[0],hand[1]-.03,hand[2]],[hand[0],hand[1]+.06,hand[2]],.045,.035,paint.ink);
-        if(marshal&&side===1){
-          const [fx,fy,fz]=hand;
-          quad(solid,spot(fx,fy,fz),spot(fx+.38,fy+.10,fz),spot(fx+.36,fy+.40,fz+.05),spot(fx,fy+.36,fz),paint.lime);
-        }
-      }
+      const pose=motion?Math.round((.5+.5*Math.sin(time*4+seed))*(POSES-1)):2;
+      const person=people[shown++]??=({});
+      person.net=figure(watcher.look.coat,Boolean(marshal),pose,detail>0);
+      person.position=p;person.right=watcher.look.right;person.forward=watcher.look.forward;
     }
     if(motion&&density)for(const {point:p,type,seed} of sources){
       if(!near(p,type==='cloud'?240:105)||(type==='branch'&&wind<.6&&snow<.25))continue;
@@ -540,7 +563,7 @@ window.buildTimberlineLandscape = function ({mesh,triangle,quad,rgb,hash,surface
           p[2]+spread*(type==='cloud'?20:type==='spindrift'?7:2),type==='branch'?.74:type==='cloud'?.14:.22,1-life,.19);
       }
     }
-    return {solid,particles};
+    return {solid,particles,people,shown};
   }
   // Woodland beyond the fences. Nothing here can be reached by a car, so it carries no collision.
   const kinds={forest:[3300,.92],village:[2300,.80],alpine:[1700,.66],ridge:[1500,.62],ice:[240,.40]}[course.kind];
@@ -587,5 +610,5 @@ window.buildTimberlineLandscape = function ({mesh,triangle,quad,rgb,hash,surface
     }
     return result;
   }
-  return { frozenWater:mesh(frozenWater,0),trees,watchers,lamps,animate,testMarkers:mesh(testMarkers),banner:mesh(banner), chunks:chunks.filter(chunk=>chunk.length).map(chunk=>boundMesh(chunk)), nearby };
+  return { frozenWater:mesh(frozenWater,0),figures:()=>figures.values(),trees,watchers,lamps,animate,testMarkers:mesh(testMarkers),banner:mesh(banner), chunks:chunks.filter(chunk=>chunk.length).map(chunk=>boundMesh(chunk)), nearby };
 };

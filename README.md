@@ -6,7 +6,7 @@ Timberline is a 3D winter rally game built from scratch in plain JavaScript and 
 
 🏁 5 tracks · 🚗 4 cars · 🏆 Career and Championship · 🎥 Replays and photo mode · 🎮 Keyboard, controller and touch
 
-![Glacier track](assets/track-glacier.jpg)
+![Racing on Whiteout Pass](docs/images/race-chase-view.jpg)
 
 ## Play
 
@@ -25,7 +25,7 @@ Then open http://localhost:8000.
 - AI rivals with five difficulty levels
 - Tire trails, snow spray, changing weather and time of day
 - Vehicle damage, repairs and an animated tow-truck recovery
-- Chase, hood, cockpit and co-driver cameras, with optional spoken pace notes
+- Chase, hood and cockpit cameras you can look around from, with optional spoken pace notes
 - Upgrades, tires and custom paint
 - Graphics presets from Low to Ultra, with 12 effects you can switch individually
 

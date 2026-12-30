@@ -2,6 +2,18 @@
 
 ## Build 20 — in progress
 
+- **Smoother motion.** Cars, wheels and the camera are drawn between physics steps, so movement stays even from 30 to 165 Hz. After a slow frame the race catches up to real time instead of running in slow motion. If a computer still can't keep up, the game suggests a lower preset.
+- **Fewer hitches.** A race creates about a tenth of the garbage it did. Rival models and the cockpit are built during the countdown. Adaptive resolution changes in small, rare steps.
+- **Computers without a graphics processor.** They get a shorter shader and simpler distant trees, about 30–40% faster than before.
+- **Performance overlay.** Settings, Graphics shows frame rate, average and worst frame time, game time and draw calls.
+- **Contacts.** Cars slow down and slide clear of the tow truck instead of stopping dead, and rubbing against another car no longer speeds you up. Engine power returns over half a second after a hit.
+- **Planted cars.** The body moves less over bumps. Cars leave the ground only on real crests.
+- **Fair damage.** Health drops only for cars, fences, trees, rocks, buildings and bridges: nothing below 10 km/h, 5 at 30, 12 at 60 and at most 20 from 120 km/h. Snowbanks and landings cost no health.
+- **Solid fences.** All four corners of the car are checked along its whole path, so no car goes through a fence at any speed.
+- **Quieter screen.** Contact and impact messages are gone. Sound, shake and vibration remain.
+- **Three racing views.** Chase, Hood and Cockpit. Saved views that no longer exist become Chase. The hood camera sits higher and further forward.
+- **Looking around.** The mouse, a drag or the right stick turns the hood view by 10 degrees and the cockpit view by 90, then it returns to the road. "Return to centre speed" sets how fast.
+- **Replay cameras.** Close Chase is gone because it was Chase moved one metre. Low angle now sits low behind the wheel, Free stays with the car and Trackside zooms in on distant cars.
 - **Engine sound.** Each car has its own engine, built from cylinder pulses, exhaust pipe and silencer, at six engine speeds on and off the throttle. Alpine Works includes one real recording near the top of its range. The revs react to wheelspin, gear changes, the rev limiter and the pedal on the start grid.
 - **Turbo and exhaust.** Cars spool, blow off and crackle when you lift. Pops light small flames at the exhaust.
 - **Road and cabin.** Each wheel plays its own surface. Stones, suspension, brakes, squeal, handbrake, wind and impacts have their own sounds. Hood and exterior views sound open; the cockpit is muffled, with gearbox whine and rattles.

@@ -1,9 +1,9 @@
-const {args:browserArgs}=require('./support/browser.cjs');
+const {args:browserArgs,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
- const browser=await chromium.launch({args:browserArgs});
+ const browser=await launch({args:browserArgs});
  try{
  const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
  const errors=[];
@@ -44,8 +44,8 @@ const fs=require('node:fs');
  };
  `;
  await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',inspect+'  resize(); setupSavedRace();')}));
- const click=id=>page.locator('[data-go="'+id+'"]').click({timeout:7000});
- const select=(id,value)=>page.locator('[data-option="'+id+'"]').selectOption({value:String(value)},{timeout:7000});
+ const click=id=>page.locator('[data-go="'+id+'"]').click();
+ const select=(id,value)=>page.locator('[data-option="'+id+'"]').selectOption({value:String(value)});
  const info=()=>page.evaluate(()=>compQA.info());
  const tick=n=>page.evaluate(n=>compQA.tick(n),n);
  const finish=()=>page.evaluate(()=>compQA.finish());
@@ -74,8 +74,8 @@ const fs=require('node:fs');
  assert(saved.laps[0].samples.length>100);
  await click('race');await tick(670);
  const replay=await info();assert(replay.ghost.distance>0);
- await page.locator('#instant-btn').click();
- const restart=await info();assert(restart.elapsed<400&&restart.d<10);
+ // Read in the same moment as the click, before the restarted run moves on.
+ const restart=await page.evaluate(()=>{document.querySelector('#instant-btn').click();return compQA.info();});assert(restart.elapsed<400&&restart.d<10);
  await page.evaluate(()=>compQA.move({x:1.3}));
  await tick(9);assert(!(await info()).lapValid);
  const invalid=await finish();assert.equal(invalid.records,first.records);

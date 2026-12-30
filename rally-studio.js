@@ -6,7 +6,7 @@ window.rallyStudio=(()=>{
     const seconds=Math.max(0,Math.floor(ms/1000));
     return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+'.'+String(Math.floor(ms%1000)).padStart(3,'0');
   };
-  const views=[['chase','Chase'],['close','Close chase'],['cockpit','Cockpit'],['hood','Hood'],
+  const views=[['chase','Chase'],['cockpit','Cockpit'],['hood','Hood'],
     ['trackside','Trackside'],['low','Low angle'],['free','Free camera'],['director','Auto director']];
   const range=(key,name,min,max,step,value)=>'<label>'+name+' <input aria-label="'+name+'" data-rig="'+key+
     '" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>';
@@ -165,7 +165,7 @@ window.rallyStudio=(()=>{
         const corner=course?.turns.find(turn=>turn.severity==='HAIRPIN'&&Math.abs(turn.d-current.distance%course.length)<course.ratio*14);
         const tag=event?event.type+event.t:corner?'corner'+corner.d:Math.floor(time/5200);
         if(camera==='director')camera=event?.type==='crash'||event?.type==='recovery'?'trackside':event?.type==='finish'?'low':
-          event?.type==='overtake'?'close':corner?'trackside':Math.abs(current.slip)>.22?'low':['chase','hood','trackside'][Math.floor(time/5200)%3];
+          event?.type==='overtake'?'chase':corner?'trackside':Math.abs(current.slip)>.22?'low':['chase','hood','trackside'][Math.floor(time/5200)%3];
         const key=tag+':'+camera;
         if(key!==shotKey||Math.abs(time-lastTime)>400){shotKey=key;shotAnchor=current.distance+(course?.ratio??1)*15;}
         anchor=shotAnchor;

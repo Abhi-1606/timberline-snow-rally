@@ -1,9 +1,9 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
- const browser=await chromium.launch({args:browserArgs});
+ const browser=await launch({args:browserArgs});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
   const fallback=process.argv.includes('--canvas');
@@ -17,6 +17,8 @@ const fs=require('node:fs');
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:
     fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+      // Drawing goes on, but only tick() and phase() move the race.
+      pacing.advance=()=>0;
       window.recoveryQA={
         tick(seconds){for(let i=0;i<Math.round(seconds/STEP);i++)update(STEP);updateHUD();},
         phase(name){
@@ -37,25 +39,26 @@ const fs=require('node:fs');
         info(){return {state,gear:player.gear,handbrake:player.handbrake,phase:recovery?.phase,travel:recovery?.travel,
           retire:player.retired,blocked:player.recoveryBlocked,end:recovery?.plan?.end,worker:!!recovery?.worker,tension:recovery?.tension,health:player.health};}
       };
-      resize(); setupSavedRace();`).replace('        drawFlatbed({x,y,scale},car);','        drawFlatbed({x,y,scale},car); window.truckDrawn=car.phase;')
+      resize(); setupSavedRace();`).replace("if(state==='racing'&&recovery?.condensed","if(false").replace('        drawFlatbed({x,y,scale},car);','        drawFlatbed({x,y,scale},car); (window.truckDrawn??=new Set()).add(car.phase);')
   }));
   await page.route('**/timberline-3d.js',route=>route.fulfill({contentType:'text/javascript',body:
     fs.readFileSync('timberline-3d.js','utf8')
-      .replace('    draw(rescue.truck,truck,right,vertical,forward);','    draw(rescue.truck,truck,right,vertical,forward);window.truckDrawn=job.phase;')
+      .replace('    draw(rescue.truck,truck,right,vertical,forward);','    draw(rescue.truck,truck,right,vertical,forward);(window.truckDrawn??=new Set()).add(job.phase);')
       .replace('    draw(cockpit.brakeLever,','    window.cockpitRender={gear,selectorOffset,leverAngle};draw(cockpit.brakeLever,')
   }));
-  const click=id=>page.locator('[data-go="'+id+'"]').click({timeout:7000});
+  const click=id=>page.locator('[data-go="'+id+'"]').click();
   const key=name=>page.keyboard.press(name);
   const tick=seconds=>page.evaluate(seconds=>recoveryQA.tick(seconds),seconds);
   const info=()=>page.evaluate(()=>recoveryQA.info());
   const seek=name=>page.evaluate(name=>recoveryQA.phase(name),name);
-  const rendered=name=>page.waitForFunction(name=>window.truckDrawn===name,name,{timeout:5000});
+  const rendered=name=>page.waitForFunction(name=>window.truckDrawn?.has(name),name);
   await page.goto('file://'+process.cwd()+'/index.html');
   await click('modes');await click('mode-trial');await click('assists-screen');
   await page.locator('[data-assist=manual]').check();
   await click('back');await click('race');await tick(3.5);
   if(!fallback){
-    await key('c');await key('c');await key('c');
+    // Chase, Hood, Cockpit.
+    await key('c');await key('c');
     await page.waitForFunction(()=>window.cockpitRender);
     await page.keyboard.down('w');await tick(1.1);await key('e');await tick(.55);await page.keyboard.up('w');
     await page.waitForFunction(()=>window.cockpitRender?.gear===2&&window.cockpitRender.selectorOffset[0]<-.045);

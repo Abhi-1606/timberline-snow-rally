@@ -32,14 +32,14 @@ window.rallyDamage = (() => {
     add(zone,1.4);
     if(zone==='front'){
       add('engine',.77);add('steering',.46);add('suspension',.54);
-      if(severity>.14)add('lamp'+side,2.15);
-      if(severity>.23)add('glass',.88);
-      if(severity>.34)add('brakes',.32);
+      if(severity>.10)add('lamp'+side,2.15);
+      if(severity>.11)add('glass',1.5);
+      if(severity>.17)add('brakes',.32);
     }else if(zone==='rear'){
       add('transmission',.86);add('suspension',.57);add('tires',.23);
     }else{
       add('suspension',.88);add('steering',.60);add('tires',.62);
-      if(severity>.32)add('brakes',.35);
+      if(severity>.16)add('brakes',.35);
     }
     return zone;
   }

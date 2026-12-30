@@ -1,9 +1,9 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 (async()=>{
-const browser=await chromium.launch({args:browserArgs});
+const browser=await launch({args:browserArgs});
 try {
  const page=await browser.newPage({viewport:{width:1280,height:720}});
  const errors=[];
@@ -57,11 +57,11 @@ try {
  };
  `;
  await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',test+'  resize(); setupSavedRace();')}));
- const click=id=>page.click('[data-go="'+id+'"]',{timeout:3500});
- const choose=(id,i)=>page.selectOption('[data-option="'+id+'"]',{value:String(i)},{timeout:4000});
+ const click=id=>page.click('[data-go="'+id+'"]');
+ const choose=(id,i)=>page.selectOption('[data-option="'+id+'"]',{value:String(i)});
  const info=()=>page.evaluate(()=>qa.info);
  const key=k=>page.keyboard.press(k);
- const wait=()=>page.waitForTimeout(300);
+ const wait=()=>page.drawn(18);
  await page.goto('file://'+process.cwd()+'/index.html');await wait();
  assert((await info()).sceneActive);
  console.log('Turns',(await info()).turns);
@@ -83,14 +83,14 @@ try {
  await click('tab-Audio');
  for(const k of ['engine','sfx','wind','master'])await page.locator('[data-range='+k+']').press('Home');
  await wait();const volumes=await page.evaluate(()=>gains.slice(0,5).map(g=>g.gain.value));console.log('Audio',volumes);assert.equal(volumes.length,5);assert(volumes.every(v=>v<.01));
- await click('tab-Gameplay');await choose('units',1);await page.locator('[data-range=steer]').press('End');await choose('view',2);
+ await click('tab-Gameplay');await choose('units',1);await page.locator('[data-range=steer]').press('End');await choose('view',1);
  await click('tab-Controls');await click('key-gas');await key('s');assert.equal((await info()).binds.gas,'w');await key('z');
  assert.equal((await info()).binds.gas,'z');assert.equal((await info()).state,'paused');
  await click('back');await click('resume');await key('c');assert.equal((await info()).camera.mode,'cockpit');
- await page.click('#camera-btn');assert.equal((await info()).camera.mode,'passenger');await key('m');
+ await page.click('#camera-btn');assert.equal((await info()).camera.mode,'chase');await key('c');await key('c');await key('m');
  await page.reload();await wait();
  const saved=await info();console.log('Reload',saved.options,saved.camera.mode);
- assert.equal(saved.camera.mode,'passenger');assert.equal(saved.options.steer,150);assert(saved.options.mute);assert.equal(saved.options.master,0);assert.equal(saved.binds.gas,'z');
+ assert.equal(saved.camera.mode,'cockpit');assert.equal(saved.options.steer,150);assert(saved.options.mute);assert.equal(saved.options.master,0);assert.equal(saved.binds.gas,'z');
  await click('records');await wait();assert(/best lap/i.test(await page.innerText('.panel')));await click('back');
  await click('settings');await click('defaults');await click('back');
  await click('setup');await choose('laps',1);await click('race');await page.evaluate(()=>qa.run(400));
@@ -127,7 +127,7 @@ try {
    const ctx=HTMLCanvasElement.prototype.getContext;
    HTMLCanvasElement.prototype.getContext=function(k,...args){return k==='webgl'?null:ctx.call(this,k,...args)};
  });
- await page.reload();await wait();assert(!(await info()).sceneActive);await click('setup');await click('race');await key('c');assert.equal((await info()).camera.mode,'close');
+ await page.reload();await wait();assert(!(await info()).sceneActive);await click('setup');await click('race');assert.equal((await info()).camera.mode,'chase');await key('c');assert.equal((await info()).camera.mode,'hood');await key('c');assert.equal((await info()).camera.mode,'chase');
  assert.equal(errors.length,0);
 }finally{await browser.close()}
 })();

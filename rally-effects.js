@@ -1,11 +1,14 @@
 window.createTimberlineEffects = function (hash) {
   const limit = 1100, stride = 36, plumes = 620, ORDER = [2,3,0,1];
-  const trails = Array.from({length:limit},()=>({since:-Infinity,points:new Float32Array(12),strength:0}));
+  const trails = Array.from({length:limit},()=>({since:-Infinity,points:new Float32Array(12),strength:.5,color:.5,pitch:.5,phase:.5}));
   const trailData = new Float32Array(limit*stride);
   const flakes = new Float32Array(3300*6);
   const plumeData = new Float32Array(plumes*6);
-  const plume = Array.from({length:plumes},()=>({age:0,lifetime:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,shade:0,size:.46}));
-  const wheelCarry=[0,0,0,0];
+  const plume = Array.from({length:plumes},()=>({age:.5,lifetime:.1,x:.5,y:.5,z:.5,vx:.5,vy:.5,vz:.5,shade:.5,size:.46}));
+  const wheelCarry=[0,0,0,0],patchCache=new WeakMap(),CORNERS=[0,1,3,0,3,2];
+  // Fixed traits of every snowflake: start x, y, z, wind share, sway phase, fall speed, shade, size, light.
+  const traits=new Float32Array(3300*9);
+  for(let i=0;i<3300;i++){const k=i*6;[13,2,43,19,81,10,21,57,75].forEach((n,j)=>{traits[i*9+j]=hash(k+n);});}
   let rivalPrior=new WeakMap();
   let trailCursor=0, plumeCursor=0, trailTime=-Infinity, prior=null, burstCarry=0, rivalCarry=0, exhaust=0, run=null, impact=null;
   function reset(player) {
@@ -19,6 +22,57 @@ window.createTimberlineEffects = function (hash) {
     rivalPrior=new WeakMap();
     run=player;
     impact=null;
+  }
+
+  // The loops below run for every particle on every frame. They take plain numbers and fill fixed arrays.
+  function movePlume(dt,px,pz){
+    const smoke=Math.pow(.982,dt*60),powder=Math.pow(.984,dt*60),grain=Math.pow(.978,dt*60);
+    let count=0;
+    for(let i=0;i<plumes;i++){
+      const p=plume[i];
+      p.age+=dt;
+      if(p.age>=p.lifetime)continue;
+      const isSmoke=p.shade<.37,damping=isSmoke?smoke:p.size>.5?powder:grain;
+      p.vx*=damping;p.vz*=damping;
+      p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+      p.vy-=(isSmoke?-.62:p.size<.32?9.4:3.0)*dt;
+      if(Math.abs(p.x-px)+Math.abs(p.z-pz)>85)continue;
+      const o=count++*6;
+      plumeData[o]=p.x;plumeData[o+1]=p.y;plumeData[o+2]=p.z;plumeData[o+3]=p.shade;
+      plumeData[o+4]=p.size>.40?p.size*(.55+1.25*p.age/p.lifetime):p.size;
+      plumeData[o+5]=1-p.age/p.lifetime;
+    }
+    return count;
+  }
+  function fadeTrails(time,retention,px,pz){
+    let count=0;
+    for(let i=0;i<limit;i++){
+      const strip=trails[i],age=time-strip.since;
+      if(age>retention)continue;
+      const a=strip.points;
+      if(Math.abs(a[0]-px)+Math.abs(a[2]-pz)>120)continue;
+      for(let c=0;c<6;c++){
+        const index=CORNERS[c],o=count++*6;
+        trailData[o]=a[index*3];trailData[o+1]=a[index*3+1];trailData[o+2]=a[index*3+2];
+        trailData[o+3]=strip.strength*(1-age/retention);
+        trailData[o+4]=strip.color;
+        trailData[o+5]=(strip.phase+(index>=2?strip.pitch:0)+(index%2)*.42)/64;
+      }
+    }
+    return count;
+  }
+  const within=(n,m)=>((n%m)+m)%m;
+  function dropSnow(count,seconds,wind,gust,ex,ey,ez){
+    for(let i=0;i<count;i++){
+      const k=i*6,t=i*9,close=i%3===0,width=close?13:36,tall=close?9:20;
+      const drift=seconds*(wind*.8+traits[t+3]*1.1)+Math.sin(seconds*.65+traits[t+4]*6)*.42;
+      flakes[k]=ex+within(traits[t]*width+drift-ex,width)-width*.5;
+      flakes[k+1]=ey+within(traits[t+1]*tall-seconds*(.91+traits[t+5]*2.05)-ey,tall)-tall*.42;
+      flakes[k+2]=ez+within(traits[t+2]*width+drift*.39-ez,width)-width*.5;
+      flakes[k+3]=.54+traits[t+6]*.45;
+      flakes[k+4]=Math.min(.395,.10+traits[t+7]*.17+(close?.05:0)+gust*.008);
+      flakes[k+5]=.47+traits[t+8]*.46;
+    }
   }
 
   let smokeCarry=0;
@@ -36,6 +90,11 @@ window.createTimberlineEffects = function (hash) {
     // Contact patches sit under the drawn wheel hubs. Physics axle dimensions are the fallback.
     // Order: rear left, rear right, front left, front right.
     const patches=(spec,pivots)=>{
+      const key=pivots??spec??patchCache;
+      if(!patchCache.has(key))patchCache.set(key,findPatches(spec,pivots));
+      return patchCache.get(key);
+    };
+    const findPatches=(spec,pivots)=>{
       if(pivots)return ORDER.map(i=>{
         const pivot=pivots.find(p=>(p.front?0:2)+(p.x>0?1:0)===i);
         return [pivot.x,pivot.z,i];
@@ -94,7 +153,7 @@ window.createTimberlineEffects = function (hash) {
         const before=rivalPrior.get(car);
         if(away>75||Math.abs(car.speed)<4||car.crashed){rivalPrior.delete(car);continue;}
         const spot=(x,z)=>{
-          const p=[0,1,2].map(i=>rival.position[i]+rival.right[i]*x+rival.forward[i]*z);
+          const {position:o,right:r,forward:f}=rival,p=[o[0]+r[0]*x+f[0]*z,o[1]+r[1]*x+f[1]*z,o[2]+r[2]*x+f[2]*z];
           p[1]=ground(p,car.distance+z*frame.unitsPerMeter)+.050;
           return p;
         };
@@ -156,7 +215,7 @@ window.createTimberlineEffects = function (hash) {
       for(const rival of frame.rivals??[]){
         const car=rival.car;
         if(Math.abs(car.speed)<12||Math.abs(rival.position[0]-position[0])+Math.abs(rival.position[2]-position[2])>80)continue;
-        const at=(x,y,z)=>[0,1,2].map(i=>rival.position[i]+rival.right[i]*x+rival.forward[i]*z+(i===1?y:0));
+        const {position:o,right:r,forward:f}=rival,at=(x,y,z)=>[o[0]+r[0]*x+f[0]*z,o[1]+r[1]*x+f[1]*z+y,o[2]+r[2]*x+f[2]*z];
         const rear=patches(car.spec,rival.pivots);
         const w=rear[plumeCursor%2];
         rivalCarry=wheelSpray(car,car.spec,w[2],w[0],w[1],at,rival.right,rival.forward,density*1.5,rivalCarry);
@@ -189,55 +248,10 @@ window.createTimberlineEffects = function (hash) {
           (wrecked?1.9:1.1)+hash(k+5)*.9,shade,size);
       }
     }
-    let plumeCount=0;
-    for(const p of plume) {
-      p.age+=dt;
-      if(p.age>=p.lifetime)continue;
-      const isSmoke=p.shade<.37;
-      const drag=isSmoke?0.982:p.size>.5?0.984:0.978;
-      const damping=Math.pow(drag,dt*60);
-      p.vx*=damping;p.vz*=damping;
-      p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
-      p.vy-=(isSmoke?-.62:p.size<.32?9.4:3.0)*dt;
-      if(Math.abs(p.x-position[0])+Math.abs(p.z-position[2])>85) continue;
-      const offset=plumeCount++*6;
-      plumeData[offset]=p.x;plumeData[offset+1]=p.y;plumeData[offset+2]=p.z;
-      plumeData[offset+3]=p.shade;
-      plumeData[offset+4]=p.size>.40?p.size*(.55+1.25*p.age/p.lifetime):p.size;
-      plumeData[offset+5]=1-p.age/p.lifetime;
-    }
-
-    let trailCount=0;
-    for (const strip of trails) {
-      const age=time-strip.since;
-      if(age>retention)continue;
-      const a=strip.points;
-      if(Math.abs(a[0]-position[0])+Math.abs(a[2]-position[2])>120)continue;
-      for (const index of [0,1,3,0,3,2]){
-        const offset=trailCount++*6;
-        trailData[offset]=a[index*3];
-        trailData[offset+1]=a[index*3+1];
-        trailData[offset+2]=a[index*3+2];
-        trailData[offset+3]=strip.strength*(1-age/retention);
-        trailData[offset+4]=strip.color;
-        trailData[offset+5]=(strip.phase+(index>=2?strip.pitch:0)+(index%2)*.42)/64;
-      }
-    }
-    const wrap=(n,m)=>((n%m)+m)%m;
-    const seconds=time*.001;
+    const plumeCount=movePlume(dt,position[0],position[2]);
+    const trailCount=fadeTrails(time,retention,position[0],position[2]);
     const count=Math.round((motion?2400:900)*[.26,.6,1.35][frame.density??2]*(conditions?.snow??1)*budget*(fxParticles?1:.30));
-    for(let i=0;i<count;i++){
-      const k=i*6;
-      const close=i%3===0;
-      const width=close?13:36,tall=close?9:20;
-      const wind=seconds*((conditions?.wind??1.4)*.8+hash(k+19)*1.1)+Math.sin(seconds*.65+hash(k+81)*6)*.42;
-      flakes[k]=eye[0]+wrap(hash(k+13)*width+wind-eye[0],width)-width*.5;
-      flakes[k+1]=eye[1]+wrap(hash(k+2)*tall-seconds*(.91+hash(k+10)*2.05)-eye[1],tall)-tall*.42;
-      flakes[k+2]=eye[2]+wrap(hash(k+43)*width+wind*.39-eye[2],width)-width*.5;
-      flakes[k+3]=.54+hash(k+21)*.45;
-      flakes[k+4]=Math.min(.395,.10+hash(k+57)*.17+(close?.05:0)+(conditions?.wind??0)*.008);
-      flakes[k+5]=.47+hash(k+75)*.46;
-    }
+    dropSnow(count,time*.001,conditions?.wind??1.4,conditions?.wind??0,eye[0],eye[1],eye[2]);
     return { flakes:flakes.subarray(0,count*6), plume:plumeData.subarray(0,plumeCount*6), tracks:trailData.subarray(0,trailCount*6) };
   }
   return {update,reset:()=>reset(null),flakes,plumeData,trailData};

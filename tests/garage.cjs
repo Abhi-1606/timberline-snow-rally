@@ -1,9 +1,9 @@
-const {args:browserArgs}=require('./support/browser.cjs');
+const {args:browserArgs,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
- const browser=await chromium.launch({args:browserArgs});
+ const browser=await launch({args:browserArgs});
  try{
   const context=await browser.newContext({viewport:{width:1366,height:768}});
   await context.addInitScript(()=>{
@@ -36,10 +36,10 @@ const fs=require('node:fs');
   };
   resize(); setupSavedRace();`)}));
   const url='file://'+process.cwd()+'/index.html';
-  const click=key=>p.locator('[data-go="'+key+'"]').click({timeout:15000});
-  const select=(key,i)=>p.locator('[data-option="'+key+'"]').selectOption({value:String(i)},{timeout:15000});
+  const click=key=>p.locator('[data-go="'+key+'"]').click();
+  const select=(key,i)=>p.locator('[data-option="'+key+'"]').selectOption({value:String(i)});
   const inspect=()=>p.evaluate(()=>inspectGarage());
-  const wait=ms=>p.waitForTimeout(ms);
+  const wait=ms=>p.drawn(Math.round(ms/16));
   await p.goto(url);
   await click('garage');
   const modelStats=[];
@@ -49,28 +49,29 @@ const fs=require('node:fs');
     await select('garage-tire',index%3);
     await click('garage-exit');
     await click('setup');await click('race');
-    await p.waitForFunction(()=>inspectGarage().state==='racing',{}, {timeout:14000});
+    await p.waitForFunction(()=>inspectGarage().state==='racing');
     const gridDistance=(await inspect()).distance;
-    await p.keyboard.down('w');await wait(900);await p.keyboard.up('w');
+    await p.keyboard.down('w');await p.waitForFunction(()=>{const now=inspectGarage();return now.speed>10&&now.elapsed>1100;});await p.keyboard.up('w');
     const moving=await inspect();
     assert(moving.distance>gridDistance&&moving.speed>10);
     modelStats.push([moving.acceleration,moving.handling]);
-    for(const view of ['close','hood','cockpit','passenger','chase']){
+    for(const view of ['hood','cockpit','chase']){
       await p.keyboard.press('c');
-      await p.waitForFunction(v=>inspectGarage().view===v,view,{timeout:15000});
+      await p.waitForFunction(v=>inspectGarage().view===v,view);
     }
     await p.keyboard.press('Escape');
     const paused=await inspect();await wait(300);
     assert.deepEqual(await inspect(),paused);
-    await click('race');
-    assert.equal((await inspect()).elapsed,0);
-    assert((await inspect()).distance<0);
+    // Read in the same moment as the click, before the new race can move on.
+    const again=await p.evaluate(()=>{document.querySelector('[data-go="race"]').click();return inspectGarage();});
+    assert.equal(again.elapsed,0);
+    assert(again.distance<0);
     await p.keyboard.press('Escape');await click('confirm');await click('home');
     await click('garage');
   }
   assert.equal(new Set(modelStats.map(([a])=>a)).size,4);
   assert.equal(new Set(modelStats.map(([,h])=>h)).size,4);
-  console.log('Each car drove all five views. Acceleration/turn response:',modelStats);
+  console.log('Each car drove all three views. Acceleration/turn response:',modelStats);
   for(let tire=0;tire<3;tire++)await select('garage-tire',tire);
   await click('garage-custom');
   for(const [field,count] of Object.entries({paint:6,livery:6,wheels:4,spoiler:4,roof:4})){

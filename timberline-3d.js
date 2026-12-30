@@ -15,6 +15,7 @@ window.createTimberline3D = function(canvas,course){
     get ready(){return Boolean(engine);},
     get photoDepth(){return Boolean(engine?.photoDepth);},
     get software(){return Boolean(engine?.software);},
+    draws:()=>engine?.draws?.()??null,
     get unitsPerMeter(){return course.ratio;},
     movePlayer:(...args)=>engine?.movePlayer(...args),
     recoveryProjection:(...args)=>engine?.recoveryProjection(...args),
@@ -31,13 +32,25 @@ window.createTimberline3D = function(canvas,course){
   };
 };
 
+// Asked once on a throwaway canvas, because antialiasing must be chosen before the real context exists.
+const timberlineSoftware=(()=>{
+  let known;
+  return ()=>{
+    if(known!==undefined)return known;
+    const probe=document.createElement('canvas').getContext('webgl');
+    if(!probe)return known=false;
+    const info=probe.getExtension('WEBGL_debug_renderer_info');
+    known=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(probe.getParameter(info?info.UNMASKED_RENDERER_WEBGL:probe.RENDERER)));
+    probe.getExtension('WEBGL_lose_context')?.loseContext();
+    return known;
+  };
+})();
 function createTimberlineRenderer(canvas,course){
-  const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
+  const softwareRenderer=timberlineSoftware();
+  const gl = canvas.getContext('webgl', { alpha: true, antialias: !softwareRenderer, premultipliedAlpha: false });
   if (!gl) return null;
   const renderLimit=Math.min(3840,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
   const photoDepthSupport=gl.getExtension('WEBGL_depth_texture');
-  const gpuInfo=gl.getExtension('WEBGL_debug_renderer_info');
-  const softwareRenderer=/swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(gpuInfo?gpuInfo.UNMASKED_RENDERER_WEBGL:gl.RENDERER)));
   const instancing=gl.getExtension("ANGLE_instanced_arrays");
   const anisoExt=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
   const fxHelper=window.createTimberlineFX();
@@ -84,7 +97,7 @@ function createTimberlineRenderer(canvas,course){
       gl_PointSize = clamp(pSize, 1.0, vColor.r < 0.36 || aColor.g > .40 ? 240.0 : 30.0);
     }`;
   const derivatives=gl.getExtension('OES_standard_derivatives');
-  const fragmentSource = (derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`
+  const fullFragment = (derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`
     #ifdef GL_FRAGMENT_PRECISION_HIGH
     precision highp float;
     #else
@@ -482,6 +495,57 @@ function createTimberlineRenderer(canvas,course){
       if(uDisplay>0.0)light=mix(light,vColor*vColor*2.6/uExposure,uDisplay);
       finish(light,glow*.10,uOpacity,V);
     }`;
+  // Without a graphics processor every pixel is worked out by the CPU, so that case gets a much shorter shader:
+  // the same colors, sun, sky light, fog and headlights, without bumps, reflections, soft shadows or glints.
+  const liteBody=`
+      vec3 N=dot(vNormal,vNormal)>.2?normalize(vNormal):vec3(0.0,1.0,0.0);
+      float cls=vRoad.z<-1.5||uCarPass>.5?-vRoad.z:0.0,contact=1.0;
+      vec3 albedo=vColor,emission=vec3(0.0);
+      if(uTrack){
+        albedo=mix(vec3(.60,.67,.74),vec3(.30,.26,.22),vColor.g);
+        finish(albedo*albedo*(uAmbient*.80+uSunColor*max(0.0,uSun.y)*.75),0.0,uOpacity*vColor.r*.72,V);return;
+      }
+      if(uGround&&cls<.5){
+        bool ribbon=vRoad.z>=0.0;
+        float across=vRoad.y,lane=ribbon?smoothstep(-.006,.030,min(across,1.0-across)):0.0,sid=floor(vRoad.z+.01);
+        if(uTestSurface>=0.0)sid=uTestSurface;
+        vec3 fresh=ribbon||vColor.r>=.60?vec3(.905,.932,.966):vColor;
+        if(uFrozenWater>.5)albedo=vec3(.62,.71,.78);
+        else if(lane>.01){
+          float wear=texture2D(uRoadData,vec2(fract(vRoad.x),across)).r;
+          float press=texture2D(uRoadNormal,vec2((across-.5)*.977*uRoadWidth/5.0+.5,vRoad.x*uCourseMeters)).a;
+          vec3 road=mix(vec3(.805,.850,.900),vec3(.640,.710,.775),clamp(press*.62+wear*.42,0.0,.90));
+          if(sid>.5&&sid<2.5)road=mix(vec3(.875,.908,.947),road,.35);
+          else if(sid>2.5&&sid<3.5)road=mix(vec3(.47,.57,.64),vec3(.70,.78,.84),press);
+          else if(sid>3.5)road=mix(road,sid>5.5?vec3(.27,.285,.30):sid>4.5?vec3(.43,.335,.25):vec3(.46,.42,.37),clamp(.35+press*.6-uSnowPack*.5,0.0,1.0));
+          albedo=mix(fresh,road,lane);
+        }else albedo=fresh;
+        if(vDepth<45.0)for(int i=0;i<6;i++){
+          if(i>=uCarCount)break;
+          vec3 rel=vWorld-uCarPos[i];
+          vec2 gap=max(vec2(abs(dot(rel,uCarRight[i]))-.72,abs(dot(rel,uCarFwd[i]))-1.78),0.0);
+          contact*=1.0-.72*(1.0-smoothstep(0.0,.9,length(gap)))*step(abs(rel.y),2.2);
+        }
+      }else if(cls>7.5&&cls<8.5){
+        float snow=smoothstep(.56,.74,N.y-(vColor.b-.5)*-1.15);
+        albedo=mix(vec3(.33,.335,.35),vec3(.875,.905,.945),snow);
+        albedo=mix(albedo,vec3(.28,.34,.35),smoothstep(.10,.62,vColor.g)*smoothstep(150.0,330.0,vDepth)*.55);
+      }else if(cls>8.5&&cls<9.5)albedo=mix(vec3(.36,.60,.71),vec3(.88,.92,.96),smoothstep(.45,.80,N.y));
+      else if(cls>10.5)albedo=vec3(.905,.935,.970);
+      else if(uCarPass>.5){
+        if(cls<1.5)albedo=vec3(.10,.14,.17);
+        else if(cls>4.5&&cls<5.5||cls>6.5)emission=vColor*vColor*(.25+uNight*1.2);
+        albedo=mix(albedo,vec3(.72,.75,.78),uCoating.x*.45*(1.0-smoothstep(.20,.80,vLocal.y)));
+      }
+      vec3 light=albedo*albedo*contact*(mix(uBounce,uAmbient,N.y*.5+.5)+uSunColor*max(0.0,dot(N,uSun)));
+      if(uLampStrength>0.0){float glow;light+=albedo*albedo*headlights(N,glow)*contact;}
+      for(int i=0;i<3;i++){
+        if(i>=uStreetCount)break;
+        light+=albedo*albedo*vec3(1.0,.64,.32)*1.4*(1.0-smoothstep(1.0,14.0,length(vWorld-uStreet[i])));
+      }
+      finish(light+emission,0.0,uOpacity,V);
+    }`;
+  const fragmentSource=softwareRenderer?fullFragment.slice(0,fullFragment.indexOf('      vec3 face=vec3('))+liteBody:fullFragment;
 
   // Compact RGBA8 depth shadow map shader (universal WebGL 1.0).
   const shadowVert = `
@@ -880,20 +944,33 @@ function createTimberlineRenderer(canvas,course){
   const identityLight = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
 
   const up = [0, 1, 0], east = [1, 0, 0], north = [0, 0, 1], origin = [0, 0, 0];
-  const add = (a, b) => a.map((v,i) => v + b[i]);
-  const subtract = (a, b) => a.map((v,i) => v - b[i]);
-  const scale = (a, k) => a.map(v => v * k);
+  // Vectors made while drawing or moving a car come from a pool that is reused every frame, so a race creates
+  // almost no garbage. Anything that must outlive the frame is copied out in render(). Outside those calls
+  // (building models, tests) every vector is new.
+  const pool=[],rowPool=[];
+  let pooling=false,used=0,rowsUsed=0;
+  const vec=(x,y,z)=>{
+    if(!pooling)return [x,y,z];
+    const v=used<pool.length?pool[used]:(pool[used]=[.5,.5,.5]);
+    used++;v[0]=x;v[1]=y;v[2]=z;
+    return v;
+  };
+  // Models built on first sight keep their vectors.
+  const unpooled=make=>{const before=pooling;pooling=false;try{return make();}finally{pooling=before;}};
+  const add = (a, b) => vec(a[0]+b[0],a[1]+b[1],a[2]+b[2]);
+  const subtract = (a, b) => vec(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  const scale = (a, k) => vec(a[0]*k,a[1]*k,a[2]*k);
   const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
-  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-  const unit = a => scale(a, 1 / (Math.hypot(...a) || 1));
+  const cross = (a, b) => vec(a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]);
+  const unit = a => scale(a, 1 / (Math.sqrt(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]) || 1));
   const wrap = (n, size) => ((n % size) + size) % size;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const hold = (a, b, t) => a + (b - a) * t;
-  const blend = (a, b, t) => a.map((v, i) => hold(v, b[i], t));
+  const blend = (a, b, t) => vec(hold(a[0],b[0],t),hold(a[1],b[1],t),hold(a[2],b[2],t));
 
   let rows,rowCount,trackLength,unitsPerMeter;
   let roadMeshes=[],terrainMeshes=[],landscape;
-  const center=distance=>course.center(distance);
+  const center=distance=>course.centerInto(distance,vec(0,0,0));
   function track(distance) {
     const point = center(distance);
     const heading = unit(subtract(center(distance + 18), center(distance - 18)));
@@ -901,7 +978,11 @@ function createTimberlineRenderer(canvas,course){
     const outgoing = unit(subtract(center(distance + 92), point));
     const bend = clamp(dot(cross(incoming, outgoing), up) * 6, -1, 1);
     const right = unit(add(unit(cross(up, heading)), scale(up, -course.bank * bend)));
-    return { point, right, forward: heading, up: unit(cross(heading, right)), bend };
+    const above=unit(cross(heading, right));
+    if(!pooling)return { point, right, forward: heading, up: above, bend };
+    const row=rowPool[rowsUsed]??=({point,right,forward:heading,up:above,bend:.5});
+    rowsUsed++;row.point=point;row.right=right;row.forward=heading;row.up=above;row.bend=bend;
+    return row;
   }
 
   function surface(row, lateral, elevation = 0) {
@@ -909,7 +990,7 @@ function createTimberlineRenderer(canvas,course){
   }
 
 
-  const horizontal = v => unit([v[0],0,v[2]]);
+  const horizontal = v => unit(vec(v[0],0,v[2]));
   const trackHeading = row => Math.atan2(row.forward[0],row.forward[2]);
   const wrapAngle = angle => wrap(angle + Math.PI,2*Math.PI) - Math.PI;
 
@@ -927,6 +1008,12 @@ function createTimberlineRenderer(canvas,course){
   }
 
   function movePlayer(player, rotation, distanceStep) {
+    const before=pooling,mark=used,rowMark=rowsUsed;
+    pooling=true;
+    try{return window.timberlinePhysics.sweepSteps(player,rotation,distanceStep,course,sweepPlayer);}
+    finally{pooling=before;used=mark;rowsUsed=rowMark;}
+  }
+  function sweepPlayer(player, rotation, distanceStep) {
     const lane=player.x??player.lane;
     const physics=window.timberlinePhysics;
     const row = track(player.distance);
@@ -980,9 +1067,9 @@ function createTimberlineRenderer(canvas,course){
 
   function triangle(out, a, b, c, color) {
     const normal = unit(cross(subtract(b, a), subtract(c, a)));
-    const brightness = .79 + Math.max(0, dot(normal, [-.38, .83, -.39])) * .21;
-    const lit = color.map(v => v * brightness);
-    out.push(...a, ...lit, ...b, ...lit, ...c, ...lit);
+    const brightness = .79 + Math.max(0, (normal[0]*-.38+normal[1]*.83+normal[2]*-.39)) * .21;
+    const r=color[0]*brightness,g=color[1]*brightness,l=color[2]*brightness;
+    out.push(a[0],a[1],a[2],r,g,l);out.push(b[0],b[1],b[2],r,g,l);out.push(c[0],c[1],c[2],r,g,l);
   }
 
   function quad(out, a, b, c, d, color) {
@@ -1013,13 +1100,7 @@ function createTimberlineRenderer(canvas,course){
   }
   const release=net=>{for(const key of ['buffer','roadBuffer','normalBuffer'])if(net?.[key])gl.deleteBuffer(net[key]);};
 
-  const boundary=d=>{
-    const f=wrap(d,trackLength)/trackLength;
-    if(course.kind==='forest'&&[.085,.171,.574,.865].some(bridge=>Math.abs(f-bridge)*course.meters<6.12))
-      return course.width(d)+.30;
-    if(course.kind==='ridge'&&f>=.370&&f<=.442)return 7.1;
-    return course.id==='whiteout'?21:course.width(d)+7.2;
-  };
+  const boundary=d=>course.fence(d);
   const roadScale=d=>course.width(d)/5;
   // Shoulder heights soften the lip of the ploughed road before dropping into terrain.
   // The outermost pair is a skirt that buries the edge of the ribbon in the terrain mesh.
@@ -1093,7 +1174,7 @@ function createTimberlineRenderer(canvas,course){
   }
   function loadCourse(nextCourse){
     if(landscape){
-      for(const net of [landscape.frozenWater,landscape.banner,landscape.testMarkers,
+      for(const net of [landscape.frozenWater,landscape.banner,landscape.testMarkers,...landscape.figures(),
         ...terrainMeshes.map(c=>c.net),...roadMeshes.map(c=>c.net),...landscape.chunks.map(c=>c.net)])release(net);
     }
     course=nextCourse;
@@ -1146,14 +1227,18 @@ function createTimberlineRenderer(canvas,course){
   const vehicles=[{index:0,build:window.rallyGarage.defaults(0)},
     ...window.rallyCompetition.drivers.map((_,index)=>window.rallyCompetition.opponentVehicle(index))];
   const standardFaces=window.createRallyFleet(true,vehicles[0])[0];
-  // Detailed rivals are built on first sight. The simplified set is always ready.
+  // Detailed rivals are built one per frame behind the countdown, so none has to be built mid-race.
   const rivalMeshes=[];
   function rivalMesh(livery){
-    return rivalMeshes[livery]??=(()=>{
+    return rivalMeshes[livery]??=unpooled(()=>{
       const faces=window.createRallyFleet(true,vehicles[livery])[0];
       const wheels=wheelNets(faces);
       return {body:carMesh(faces.filter(face=>!face.wheelPart)),wheels,pivots:wheels.map(wheel=>wheel.pivot)};
-    })();
+    });
+  }
+  function prepareModels(player,racers){
+    for(let i=0;i<racers.length;i++)if(!rivalMeshes[racers[i].livery]){rivalMesh(racers[i].livery);return;}
+    interior(player.vehicle?.index??0);
   }
   const lod=vehicles.map(vehicle=>carMesh(window.createRallyFleet(true,vehicle,true)[0]));
   let playerMesh, previousVehicle, previousCondition;
@@ -1164,6 +1249,9 @@ function createTimberlineRenderer(canvas,course){
   function selectedMesh(vehicle,damage){
     const condition=window.rallyDamage.zoneKey(damage);
     if(playerMesh && previousVehicle===vehicle && previousCondition===condition)return playerMesh;
+    return unpooled(()=>buildSelected(vehicle,damage,condition));
+  }
+  function buildSelected(vehicle,damage,condition){
     const sameCar=playerMesh&&previousVehicle===vehicle;
     if(playerMesh){
       for(const net of [playerMesh.body,playerMesh.brake,playerMesh.reverse,playerMesh.aux])release(net);
@@ -1241,7 +1329,7 @@ function createTimberlineRenderer(canvas,course){
       gl.enableVertexAttribArray(roadAttribute);
       gl.vertexAttribPointer(roadAttribute,3,gl.FLOAT,false,0,0);
     }
-    gl.drawArrays(mode, 0, net.count);
+    gl.drawArrays(mode, 0, net.count);drawing++;
     if(net.roadBuffer)gl.disableVertexAttribArray(roadAttribute);
     if(net.normalBuffer)gl.disableVertexAttribArray(normalAttribute);
   }
@@ -1285,21 +1373,30 @@ function createTimberlineRenderer(canvas,course){
     const place=reach=>[position[0]-direction[0]*back*reach,chaseRide+height+(1-reach)*.55,position[2]-direction[2]*back*reach];
     // Anything solid between the car and the camera pulls the camera in. The wide sweep starts early; the narrow one is final.
     const full=place(1),middle=place(.5);
-    const solid=[...new Set([...landscape.nearby(full[0],full[2]),...landscape.nearby(middle[0],middle[2])])];
+    // Slim posts and trunks hide nothing, so the camera only steps around them instead of coming in.
+    const around=[...new Set([...landscape.nearby(full[0],full[2]),...landscape.nearby(middle[0],middle[2])])];
+    const slim=o=>o.type==='marker'||o.radius<.2,solid=around.filter(o=>!slim(o));
     const reachOf=padding=>{
       const hit=window.timberlinePhysics.sweepObstacle([pivot[0],pivot[2]],[full[0],full[2]],solid,padding);
       return hit?clamp(hit.t-.03,.24,1):1;
     };
-    let goal=reachOf(.95);
+    let goal=reachOf(.95),near=8;
     // The fence line is a wall for the camera too.
     const spot=locate(full,distance-back*unitsPerMeter),edge=boundary(spot.distance)-.55,own=lane*5;
-    if(Math.abs(spot.lateral)>edge&&Math.abs(spot.lateral)>Math.abs(own))
-      goal=Math.min(goal,clamp((edge-Math.abs(own))/Math.max(.1,Math.abs(spot.lateral)-Math.abs(own)),.35,1));
-    chaseReach=snap?goal:hold(chaseReach,goal,1-Math.exp(-(goal<chaseReach?8:2.6)*dt));
+    if(Math.abs(spot.lateral)>edge&&Math.abs(spot.lateral)>Math.abs(own)){
+      const inside=clamp((edge-Math.abs(own))/Math.max(.1,Math.abs(spot.lateral)-Math.abs(own)),.35,1);
+      // An open fence hides nothing, so the camera comes in from it at an easy pace.
+      if(inside<goal){goal=inside;near=2.8;}
+    }
+    chaseReach=snap?goal:hold(chaseReach,goal,1-Math.exp(-(goal<chaseReach?near:2.6)*dt));
     chaseReach=Math.min(chaseReach,reachOf(.42));
     const eye=place(chaseReach);
+    for(const o of around)if(slim(o)){
+      const x=eye[0]-o.x,z=eye[2]-o.z,gap=Math.hypot(x,z),room=o.radius+.12;
+      if(gap<room){eye[0]+=(gap?x/gap:1)*(room-gap);eye[2]+=(gap?z/gap:0)*(room-gap);}
+    }
     // Snowbanks and rises: stay above the ground at the camera and along the line to the car.
-    const lengthwise=-back*unitsPerMeter*chaseReach;
+    const lengthwise=-back*unitsPerMeter*chaseReach*Math.cos(chaseHeading-trackHeading(track(distance)));
     let lift=Math.max(0,snowHeight(eye,distance+lengthwise)+.75-eye[1]);
     for(const t of [.35,.65]){
       const p=blend(eye,pivot,t);
@@ -1319,7 +1416,7 @@ function createTimberlineRenderer(canvas,course){
   }
   let interiorPlayer,observedGear=0,selectorOffset=[0,0],gearReach=0,leverAngle=0,brakeReach=0;
   let playerScreen = null;
-  const chaseView = mode => mode === 'chase' || mode === 'close';
+  const chaseView = mode => mode === 'chase';
   let mirrorTarget=null,mirrorTime=-Infinity;
   function mirrorBuffer(){
     const framebuffer=gl.createFramebuffer(),texture=gl.createTexture(),depth=gl.createRenderbuffer();
@@ -1437,10 +1534,13 @@ function createTimberlineRenderer(canvas,course){
     gl.uniform1f(uniforms.Clip,.17);
   }
 
+  function interior(index){
+    if(!interiors.has(index))unpooled(()=>interiors.set(index,window.createRallyCockpit({mesh:smoothMesh,triangle,quad,rgb},index)));
+    return interiors.get(index);
+  }
   function drawCabin(position, right, vertical, forward, mode, player, dt, frame) {
     const index=player.vehicle?.index??0;
-    if(!interiors.has(index)) interiors.set(index,window.createRallyCockpit({mesh:smoothMesh,triangle,quad,rgb},index));
-    const cockpit=interiors.get(index);
+    const cockpit=interior(index);
     const [sx,sy,sz]=player.spec?.size??[1,1,1];
     right=scale(right,sx);vertical=scale(vertical,sy);forward=scale(forward,sz);
     const place = ([x,y,z]) => add(add(add(position,scale(right,x)),scale(vertical,y)),scale(forward,z));
@@ -1986,7 +2086,19 @@ function createTimberlineRenderer(canvas,course){
     veil=0;
     return true;
   }
+  let drawing=0,drawn=0;
+  const eyeKept=[0,0,0],aimKept=[0,0,0],keep=(store,v)=>{store[0]=v[0];store[1]=v[1];store[2]=v[2];return store;};
   function render(frame) {
+    used=rowsUsed=0;pooling=true;
+    try{return drawFrame(frame);}
+    finally{
+      pooling=false;
+      drawn=drawing;drawing=0;
+      if(eye)eye=keep(eyeKept,eye);
+      if(viewAim)viewAim=keep(aimKept,viewAim);
+    }
+  }
+  function drawFrame(frame) {
     const {player,racers,recovery,state,motion,width,height,dt,elapsed,camera = {mode:'chase',x:0,y:0},steering = 0} = frame;
     if (!width || !height) return false;
     const {options:o,now,day,conditions,studio}=frame;
@@ -2008,6 +2120,7 @@ function createTimberlineRenderer(canvas,course){
     gl.uniform2f(uniforms.Coating,0,0);
     const special=studio&&['free','trackside','low'].includes(studio.view);
     const photo=studio?.mode==='photo'?studio.rig:null;
+    if(state==='countdown')prepareModels(player,racers);
     const vehicle=selectedMesh(player.vehicle,frame.serviceCondition??player.damage);
     if(frame.garage) return renderWorkshop(frame,vehicle);
     const [sx,sy,sz]=player.spec?.size??[1,1,1];
@@ -2065,7 +2178,7 @@ function createTimberlineRenderer(canvas,course){
     headPitch = hold(headPitch, clamp(camera.y,-1,1) * .45, easing);
     wheelAngle = hold(wheelAngle, player.crashed ? 0 : -steering * 1.12, easing);
     // Chase distance in metres from the middle of the car: Near, Normal or Far. Tall screens step back so the car still fits.
-    const chaseSetting=mode==='close'?0:o.chaseDistance??1,portrait=Math.max(1,.95*height/width);
+    const chaseSetting=o.chaseDistance??1,portrait=Math.max(1,.95*height/width);
     const viewBack=(5.3+(sz-1)*2.2+speed+[-1,0,2][chaseSetting])*portrait;
     const hFwd = horizontal(carForward), hRight = unit(cross(up, hFwd));
     const viewHeight=(1.80+.30*sy+[-.08,0,.38][chaseSetting])*(1+(portrait-1)*.30);
@@ -2091,7 +2204,7 @@ function createTimberlineRenderer(canvas,course){
     chaseLive=following;
     const orbit=.68+(motion?.085*Math.sin(now*.00026):0);
     const radius=6.45*Math.max(1,1.69*height/width);
-    let target = frame.intro>0&&motion?local(5*frame.intro,viewHeight+6*frame.intro,-viewBack-11.5*frame.intro):menu ? local(radius*Math.sin(orbit),1.93,radius*Math.cos(orbit)) : mode === 'hood' ? local(0,1.295,1.01-push*.055)
+    let target = frame.intro>0&&motion?local(5*frame.intro,viewHeight+6*frame.intro,-viewBack-11.5*frame.intro):menu ? local(radius*Math.sin(orbit),1.93,radius*Math.cos(orbit)) : mode === 'hood' ? local(0,1.43,.98-push*.055)
       : mode === 'cockpit' ? local(-.39 + headYaw*.055,1.335+headPitch*.030,-.495)
       : mode === 'passenger' ? local(.424,1.38,-.66)
       : watchRecovery ? rescueEye
@@ -2103,7 +2216,7 @@ function createTimberlineRenderer(canvas,course){
       const rig=studio.rig;
       cinemaFocus=add(playerPosition,[0,1.05,0]);
       if(studio.view==='trackside')target=surface(anchor,side*(course.width(studio.anchor)+2.2),2.9);
-      else if(studio.view==='low')target=local(-3.5,.87,-5.7);
+      else if(studio.view==='low')target=local(-2.5,.62,-4.7);
       else{
         cinemaFocus=add(add(cinemaFocus,scale(hRight,rig.shift)),add(scale(hFwd,rig.advance),[0,rig.height,0]));
         const orbit=add(scale(hFwd,-Math.cos(rig.yaw)),scale(hRight,Math.sin(rig.yaw)));
@@ -2117,7 +2230,7 @@ function createTimberlineRenderer(canvas,course){
         landscape.nearby(target[0],target[2],2),.55);
       if(hit){const clearance=hit.type==='tree'?10:5.6;target[1]=Math.max(target[1],low+clearance);}
     }
-    eye = menu || following || !chaseView(mode) || cut || !motion ? target : blend(eye,target,1-Math.exp(-9*dt));
+    eye = menu || following || special || !chaseView(mode) || cut || !motion ? target : blend(eye,target,1-Math.exp(-9*dt));
     if (chaseView(mode)&&!special&&!following) {
       const offset = subtract(eye,target);
       const lag = Math.hypot(...offset);
@@ -2140,14 +2253,14 @@ function createTimberlineRenderer(canvas,course){
     const focus = cinemaFocus??(frame.intro>0&&motion?local(0,.95,8+3*frame.intro):menu ? local(0,.89,0) : watchRecovery
       ? focusPoint
       : chase?.focus??add(playerPosition,add(scale(hFwd,8),[0,.95,0])));
-    const lookYaw = clamp(headYaw * (mode === 'hood' ? .76 : 1) + (mode === 'passenger' ? -.39 : 0),
-      interior?-.94:-1.42,interior?.94:1.42);
-    const lookPitch = clamp((mode === 'hood' ? headPitch * .38 : headPitch) - (mode === 'passenger' ? .15 : .115),
-      interior?-.39:-.56,interior?.29:.42);
+    // Hood turns 10 degrees to each side and 5 up or down, the cockpit 90 and 20.
+    const turned=headYaw/.92,raised=headPitch/.45;
+    const lookYaw = mode === 'passenger' ? -.39 : turned*(mode === 'hood' ? .1745 : 1.571);
+    const lookPitch = mode === 'passenger' ? -.15 : raised*(mode === 'hood' ? .0873 : .349)-(mode === 'hood' ? .075 : .115);
     const forwardLook = add(scale(bodyForward,Math.cos(lookYaw)),scale(bodyRight,Math.sin(lookYaw)));
     const aim = interior || mode === 'hood' ? unit(add(scale(forwardLook,Math.cos(lookPitch)),scale(bodyUp,Math.sin(lookPitch))))
       : unit(subtract(focus, eye));
-    viewAim = !viewAim || cut || !motion || !chaseView(mode) || following ? aim : unit(blend(viewAim,aim,1-Math.exp(-13*dt)));
+    viewAim = !viewAim || cut || !motion || !chaseView(mode) || following || special ? aim : unit(blend(viewAim,aim,1-Math.exp(-13*dt)));
     const viewForward = viewAim;
     const shakeRoll = jolt * Math.sin(elapsed * 0.13) * 0.055;
     const roll=clamp(corner*(following?.012:.021)-slide*(following?.022:.047)+shakeRoll,-.11,.11);
@@ -2162,7 +2275,7 @@ function createTimberlineRenderer(canvas,course){
       eye = add(eye, add(scale(viewRight, Math.sin(elapsed * 0.11) * jolt * (interior?.019:.24)),
         scale(viewUp, Math.cos(elapsed * 0.14) * jolt * (interior?.015:.18))));
     }
-    const fov = photo?.fov??(studio?.view==='trackside'?41:studio?.view==='low'?62:menu ? 43 : {cockpit:72,passenger:70,hood:61,close:57,chase:57}[mode]);
+    const fov = photo?.fov??(studio?.view==='trackside'?clamp(Math.atan(3.4/Math.max(1,Math.hypot(...subtract(playerPosition,eye))))*360/Math.PI,15,41):studio?.view==='low'?62:menu ? 43 : {cockpit:72,passenger:70,hood:61,close:57,chase:57}[mode]);
     const fovTarget = fov + (motion && !menu && !player.crashed ? speed*speed*(chaseView(mode) ? 5.5 : 3.5) : 0);
     cameraFov = cut || !motion ? fovTarget : hold(cameraFov,fovTarget,1-Math.exp(-6*dt));
     const zoom = 1 / Math.tan(cameraFov * Math.PI / 360);
@@ -2220,7 +2333,7 @@ function createTimberlineRenderer(canvas,course){
     const volumetric=fx.volumetric&&o.world>0&&budget>.67;
     const blur=fx.motionBlur&&motion&&o.world>0&&budget>.74;
     // Use the single-sample scene target while racing. The display pass is cheaper than multisampling the full landscape.
-    const usePost=!menu&&ensureSceneFbo(w,h,Boolean(photoDepthSupport));
+    const usePost=!menu&&(!softwareRenderer||Boolean(studio))&&ensureSceneFbo(w,h,Boolean(photoDepthSupport));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, null);
     if (usePost) gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
@@ -2310,17 +2423,18 @@ function createTimberlineRenderer(canvas,course){
     gl.uniform1i(uniforms.Ground,0);
     drawChunks(terrainMeshes,1000);
     drawChunks(landscape.chunks,Math.min(fogRange,[148,231,332][o.world]));
-    const reach=.45+.55*budget;
+    const reach=(.45+.55*budget)*(softwareRenderer?.5:1);
     drawForest({eye,right:viewRight,up:viewUp,forward:viewForward,lens:[zoom/(w/h),zoom],shift:viewShift,clip:interior?.17:.601,
-      near:[9,21,40][o.world]*reach,middle:[30,68,124][o.world]*reach,range:Math.min([210,340,560][o.world],5.2/air.density+16)},trees);
+      near:[9,21,40][o.world]*reach,middle:[30,68,124][o.world]*reach,range:Math.min(softwareRenderer?170:[210,340,560][o.world],5.2/air.density+16)},trees);
     if(frame.testActive&&!menu)draw(landscape.testMarkers,origin,east,up,north);
     gl.disableVertexAttribArray(normalAttribute);
     const life=landscape.animate({eye,forward:viewForward,time:motion?elapsed*.001:0,wind:motion?conditions.wind:0,
       snow:conditions.snow,motion:motion&&!menu,detail:o.world,density:fx.particles&&o.snow&&budget>.66});
     if(life.solid.length){
-      upload(sceneryMesh,new Float32Array(life.solid.slice(0,180000)));
+      upload(sceneryMesh,life.solid.data.subarray(0,life.solid.length));
       draw(sceneryMesh,origin,east,up,north);
     }
+    for(let i=0;i<life.shown;i++){const p=life.people[i];draw(p.net,p.position,p.right,up,p.forward);}
     const gateDepth=dot(subtract(center(0),eye),viewForward);
     if(gateDepth>10){
       gl.enable(gl.BLEND);
@@ -2460,7 +2574,7 @@ function createTimberlineRenderer(canvas,course){
     gl.depthMask(false);
     gl.uniform1i(uniforms.Snow,1);
     if(life.particles.length){
-      upload(airMesh,new Float32Array(life.particles.slice(0,380*6)));
+      upload(airMesh,life.particles.data.subarray(0,life.particles.length));
       gl.uniform1f(uniforms.SnowSize,82*pixels);
       draw(airMesh,origin,east,up,north,.44,gl.POINTS);
     }
@@ -2536,6 +2650,7 @@ function createTimberlineRenderer(canvas,course){
     render,loadCourse,
     get photoDepth(){return Boolean(photoDepthSupport);},
     get software(){return softwareRenderer;},
+    draws:()=>drawn,
     get unitsPerMeter(){return unitsPerMeter;},
     movePlayer,recoveryProjection,recoveryPose,
     crowdNear:pose=>{
@@ -2547,7 +2662,7 @@ function createTimberlineRenderer(canvas,course){
     heading:distance=>trackHeading(track(distance)),
     mapPosition:distance=>course.mapPoint(center(distance)),
     playerScreen:()=>playerScreen,
-    viewState:()=>({mode:activeMode,veil}),
+    viewState:()=>({mode:activeMode,veil,yaw:headYaw/.92*1.571,pitch:headPitch/.45*.349}),
     // Where the eye is and what it sees, for the camera tests.
     eyeState:()=>eye&&viewAim?{eye:[...eye],aim:[...viewAim],fov:cameraFov,ground:snowHeight(eye,previousDistance),reach:chaseReach}:null,
     solidNear:point=>landscape.nearby(point[0],point[2])

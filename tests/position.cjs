@@ -1,11 +1,11 @@
 // Race position, gaps, laps, overtake events and Elimination must follow the true order on the road.
-const {args}=require('./support/browser.cjs');
+const {args,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{
-  const browser=await chromium.launch({args});
+  const browser=await launch({args});
   try{
     const page=await browser.newPage({viewport:{width:960,height:540}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));

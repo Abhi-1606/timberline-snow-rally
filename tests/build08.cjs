@@ -1,9 +1,9 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
- const browser=await chromium.launch({args:browserArgs});
+ const browser=await launch({args:browserArgs});
  try{
   const p=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
   const errors=[];
@@ -32,7 +32,7 @@ const fs=require('node:fs');
     .replace('    gl.viewport(0,0,w,h);\n    gl.uniform3fv(uniforms.Eye,eye);',
       '    gl.viewport(0,0,w,h);\n    window.mirrorGLError=gl.getError();gl.uniform3fv(uniforms.Eye,eye);')
     .replace('    draw(cockpit.body, position, right, vertical, forward);','    draw(cockpit.body, position, right, vertical, forward);window.interiorCar=index;')}));
-  const click=id=>p.locator('[data-go="'+id+'"]').click({timeout:6000});
+  const click=id=>p.locator('[data-go="'+id+'"]').click();
   const select=(id,value)=>p.locator('[data-option="'+id+'"]').selectOption({value:String(value)});
   const tick=seconds=>p.evaluate(seconds=>qa08.tick(seconds),seconds);
   const info=()=>p.evaluate(()=>qa08.info());
@@ -66,9 +66,9 @@ const fs=require('node:fs');
     await click('vehicle-'+i);await click('garage-exit');await click('setup');await click('race');
     await tick(3.6);
     for(let j=0;j<5&&(await p.evaluate(()=>window.interiorCar))!==i;j++){
-      await p.keyboard.press('c');await p.waitForTimeout(180);
+      await p.keyboard.press('c');await p.drawn(12);
     }
-    await p.waitForFunction(index=>window.interiorCar===index,i,{timeout:4000});
+    await p.waitForFunction(index=>window.interiorCar===index,i);
     await p.keyboard.press('Escape');await click('confirm');await click('home');await click('garage');
   }
   await click('garage-exit');await click('setup');

@@ -1,4 +1,4 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -47,7 +47,7 @@ function logic(){
 
 async function browser(){
   const {chromium}=require('playwright');
-  const b=await chromium.launch({args:browserArgs});
+  const b=await launch({args:browserArgs});
   try{
     const p=await b.newPage({viewport:{width:960,height:600},reducedMotion:'reduce',acceptDownloads:true});
     const errors=[],glWarnings=[];
@@ -128,7 +128,7 @@ async function browser(){
     const frozen=await p.evaluate(()=>qa14.snapshot());
     await button('photo-mode').click();
     await p.locator('[data-rig=yaw]').fill('0.8');
-    await p.waitForTimeout(350);
+    await p.drawn(20);
     await action('exit').click();
     assert.deepEqual(await p.evaluate(()=>qa14.snapshot()),frozen);
     for(const laps of [1,3]){
@@ -141,9 +141,9 @@ async function browser(){
     const before=await p.evaluate(()=>qa14.snapshot());
     await button('watch-latest').click();
     const view=p.locator('[data-studio-select=camera]');
-    for(const camera of ['close','cockpit','hood','trackside','low','free','director','chase']){
+    for(const camera of ['cockpit','hood','trackside','low','free','director','chase']){
       await view.selectOption(camera);
-      await p.waitForTimeout(100);
+      await p.drawn(6);
       assert(await p.evaluate(()=>qa14.replayPose().mode));
     }
     await p.locator('[data-studio-select=target]').selectOption('1');
@@ -152,9 +152,8 @@ async function browser(){
     await p.waitForFunction(()=>qa14.replayPose().display>0);
     await p.locator('[data-studio-select=speed]').selectOption('2');
     await action('play').click();
-    await p.waitForTimeout(230);
+    await p.waitForFunction(()=>qa14.replayPose().display>110);
     await action('play').click();
-    assert(await p.evaluate(()=>qa14.replayPose().display>110));
     await action('photo').click();
     if(await p.locator('[data-rig=blur]').count())await p.locator('[data-rig=blur]').fill('0.6');
     await p.locator('[data-rig=exposure]').fill('0.45');

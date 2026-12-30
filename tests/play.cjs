@@ -1,18 +1,18 @@
 // Plays a real-time Quick Race on every track with every car, with sound on, and watches for errors.
-const {args}=require('./support/browser.cjs');
+const {args,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{
-  const browser=await chromium.launch({args:[...args,'--autoplay-policy=no-user-gesture-required']});
+  const browser=await launch({args:[...args,'--autoplay-policy=no-user-gesture-required']});
   try{
     const source=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
     window.audio=audio;
     window.play={
       start(track,car,view,extra){
         mode='quick';opponents=5;weatherMode=0;dayMode=0;garageSave.selected=car;selectTrack(track);Object.assign(options,extra);apply();
-        camera.mode=view;startRace();countdown=Math.min(countdown,1.2);
+        camera.mode=view;startRace();countdown=Math.min(countdown,1.2);this.grid=player.distance;
         this.seen={rms:0,quiet:0,frames:0,worst:0,rivals:0,top:0,surfaces:new Set(),voice:null};this.last=performance.now();
       },
       steer(){
@@ -30,7 +30,7 @@ const assert=require('node:assert/strict');
         s.voice=r.voice?.car;s.rivals=Math.max(s.rivals,r.rivals);s.top=Math.max(s.top,player.speed);
         for(const w of player.wheels??[])s.surfaces.add(w.surface);
       },
-      get result(){return {...this.seen,surfaces:[...this.seen.surfaces],state,health:player.health,moved:player.distance/course.ratio};}
+      get result(){return {...this.seen,surfaces:[...this.seen.surfaces],state,raced:elapsed,health:player.health,moved:(player.distance-play.grid)/course.ratio};}
     };
     {const real=loop;loop=now=>{play.steer();real(now);if(play.seen)play.watch();};}
     resize(); setupSavedRace();`);
@@ -48,10 +48,11 @@ const assert=require('node:assert/strict');
       for(let job;job=jobs.shift();){
         const [track,car]=job;
         await page.evaluate(([t,c,v])=>play.start(t,c,v,{chaseDistance:c%3}),[track,car,views[(track+car)%4]]);
-        // A loaded computer needs longer to prepare the first engine; it must still arrive.
-        const heard=await page.evaluate(async c=>{for(let i=0;i<150&&audio.report.voice?.car!==c;i++)await new Promise(r=>setTimeout(r,100));const r=audio.report;return r.voice?.car===c||r.context?.state+', '+r.loaded.length+' of '+r.wanted+' sounds';},car);
+        // A loaded computer needs longer to prepare the first engine; it must still arrive. Fifteen seconds without a new sound is a failure.
+        const heard=await page.evaluate(async c=>{for(let i=0,had=-1;i<150&&audio.report.voice?.car!==c;i++){const now=audio.report.loaded.length;if(now!==had){had=now;i=0;}await new Promise(r=>setTimeout(r,100));}const r=audio.report;return r.voice?.car===c||r.context?.state+', '+r.loaded.length+' of '+r.wanted+' sounds';},car);
         assert.equal(heard,true,'track '+track+' car '+car+' engine: '+heard);
-        await page.waitForTimeout(6500);
+        // Five seconds on the race clock, however long that takes here.
+        await page.waitForFunction(()=>play.result.raced>=5000||play.result.state==='finished');
         const r=await page.evaluate(()=>play.result),label='track '+track+' car '+car;
         console.log(label,views[(track+car)%4],JSON.stringify({top:Math.round(r.top),m:Math.round(r.moved),rms:+r.rms.toFixed(3),quiet:r.quiet,rivals:r.rivals,frames:r.frames,worst:Math.round(r.worst),on:r.surfaces.join('/')}));
         assert.equal(r.state,'racing',label);assert(r.moved>25,label+' moves');assert.equal(r.voice,car,label+' uses its own engine');

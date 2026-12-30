@@ -42,8 +42,8 @@ window.rallyReplay=(()=>{
         if(surface==='offroad')metrics.offroad+=distance;
         if(speed>24&&Math.abs(car.slip)>.14)metrics.drift+=distance;
       }
-      for(const [i,vehicle] of cars.entries())for(let j=0;j<4;j++){
-        const radius=.35*(vehicle.spec?.size?.[1]??1);
+      for(let i=0;i<cars.length;i++)for(let j=0;j<4;j++){
+        const vehicle=cars[i],radius=.35*(vehicle.spec?.size?.[1]??1);
         spin[i][j]=(spin[i][j]+vehicle.speed/3.6*dt/radius*(1+(vehicle.wheels?.[j]?.slip??0)))%(Math.PI*2);
       }
     }

@@ -398,6 +398,21 @@ window.createTimberlineForest=function({gl,instancing,hash,derivatives,anisotrop
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bough);gl.uniform1i(U.uBough,0);
   }
   function end(){enable(false);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);}
+  // Culls one species and sorts it into detail levels. Plain numbers in, typed arrays out: no garbage.
+  function sort(data,scrub,ex,ez,fx,fz,rx,rz,slope,nearRange,middleRange,range){
+    counts[0]=counts[1]=counts[2]=0;
+    for(let i=0;i<data.length;i+=8){
+      const dx=data[i]-ex,dz=data[i+2]-ez,h=data[i+3],ahead=dx*fx+dz*fz,wide=h*.34+1;
+      if(ahead<-wide||ahead>range)continue;
+      if(Math.abs(dx*rx+dz*rz)>Math.max(0,ahead)*slope+wide*1.3+Math.max(0,-ahead))continue;
+      const d=Math.sqrt(dx*dx+dz*dz),scale=clamp(h/8,.5,1.35),near=nearRange*scale,middle=middleRange*scale;
+      if(scrub){if(d<middleRange*.75)push(d<nearRange?0:1,data,i,clamp((d/(middleRange*.75)-.75)*4,0,1));continue;}
+      // Detail levels dissolve through each other to hide the switch.
+      if(d<near)push(0,data,i,clamp((d/near-.80)*5,0,1));
+      if(d>=near*.78&&d<middle)push(1,data,i,clamp((d/middle-.80)*5,0,1));
+      if(d>=middle*.78)push(2,data,i,clamp((d/range-.88)*8,0,1));
+    }
+  }
   function draw(view,env){
     if(!total)return;
     begin(view);
@@ -414,19 +429,7 @@ window.createTimberlineForest=function({gl,instancing,hash,derivatives,anisotrop
     const fx=f[0]/flat,fz=f[2]/flat,rx=r[0],rz=r[2],slope=(1+Math.abs(view.shift?.[0]??0))/view.lens[0];
     stats.near=stats.middle=stats.far=0;
     for(let v=0;v<VARIANTS;v++){
-      const data=trees[v],scrub=v===7;
-      counts[0]=counts[1]=counts[2]=0;
-      for(let i=0;i<data.length;i+=8){
-        const dx=data[i]-ex,dz=data[i+2]-ez,h=data[i+3],ahead=dx*fx+dz*fz,wide=h*.34+1;
-        if(ahead<-wide||ahead>view.range)continue;
-        if(Math.abs(dx*rx+dz*rz)>Math.max(0,ahead)*slope+wide*1.3+Math.max(0,-ahead))continue;
-        const d=Math.hypot(dx,dz),scale=clamp(h/8,.5,1.35),near=view.near*scale,middle=view.middle*scale;
-        if(scrub){if(d<view.middle*.75)push(d<view.near?0:1,data,i,clamp((d/(view.middle*.75)-.75)*4,0,1));continue;}
-        // Detail levels dissolve through each other to hide the switch.
-        if(d<near)push(0,data,i,clamp((d/near-.80)*5,0,1));
-        if(d>=near*.78&&d<middle)push(1,data,i,clamp((d/middle-.80)*5,0,1));
-        if(d>=middle*.78)push(2,data,i,clamp((d/view.range-.88)*8,0,1));
-      }
+      sort(trees[v],v===7,ex,ez,fx,fz,rx,rz,slope,view.near,view.middle,view.range);
       stats.near+=counts[0];stats.middle+=counts[1];stats.far+=counts[2];
       for(let level=0;level<3;level++)submit(models[v][level],level);
     }

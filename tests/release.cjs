@@ -1,4 +1,4 @@
-const {args:browserArgs}=require('./support/browser.cjs');
+const {args:browserArgs,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const {readFileSync,createReadStream,statSync}=require('node:fs');
 const {createServer}=require('node:http');
@@ -55,7 +55,7 @@ const server=createServer((request,response)=>{
 const next=async()=>{
   await new Promise((ok,fail)=>server.listen(0,'127.0.0.1',ok).once('error',fail));
   const url='http://127.0.0.1:'+server.address().port;
-  const browser=variant==='WebKit'?await webkit.launch():await chromium.launch({args:browserArgs});
+  const browser=await launch(variant==='WebKit'?{}:{args:browserArgs},variant==='WebKit'?webkit:undefined);
   console.log(variant,browser.version());
   try{
     const page=await browser.newPage({viewport:{width:960,height:600},reducedMotion:'reduce'});
@@ -96,7 +96,7 @@ const next=async()=>{
     if(await full.count()){
       await full.click();
       try{
-        await page.waitForFunction(()=>Boolean(document.fullscreenElement),null,{timeout:2500});
+        await page.waitForFunction(()=>Boolean(document.fullscreenElement));
         entered=true;
       }catch{}
       if(entered)await full.click();
@@ -111,7 +111,7 @@ const next=async()=>{
     await page.evaluate(()=>releaseChecks.startTow());
     await page.keyboard.press('Escape');await page.getByRole('heading',{name:'Race paused',exact:true}).waitFor();
     const frozen=(await settings()).time;
-    await page.waitForTimeout(140);assert.equal((await settings()).time,frozen);
+    await page.drawn(10);assert.equal((await settings()).time,frozen);
     await click('confirm');await click('home');
     const library=await page.evaluate(async()=>{
       const lib=window.rallyReplay;

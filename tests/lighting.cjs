@@ -1,7 +1,7 @@
-const {args:browserArgs}=require('./support/browser.cjs');
+const {args:browserArgs,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{
- const b=await chromium.launch({args:browserArgs});
+ const b=await launch({args:browserArgs});
  try{
  const p=await b.newPage({viewport:{width:1024,height:640},reducedMotion:'reduce'});
  await p.addInitScript(()=>{
@@ -36,8 +36,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  await p.goto('file://'+process.cwd()+'/index.html');
  for(const name of ['setup','track-4','race'])await p.click('[data-go="'+name+'"]');
  await p.waitForFunction(()=>window.beamActive);
- await p.waitForTimeout(3750);
- await p.keyboard.press("c");await p.keyboard.press("c");await p.waitForTimeout(600);
+ await p.waitForFunction(()=>!document.querySelector('#countdown').textContent.trim());
+ await p.keyboard.press("c");await p.keyboard.press("c");await p.drawn(45);
  const luminance=async unlit=>{
    await p.evaluate(v=>{window.unlit=v;window.sample=true;},unlit);
    await p.waitForFunction(()=>window.sample===false);

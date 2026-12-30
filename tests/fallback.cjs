@@ -1,10 +1,11 @@
+const {launch}=require('./support/browser.cjs');
 // The race without WebGL: every car is drawn from the game's own designs and nothing is missing.
 const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{
-  const browser=await chromium.launch();
+  const browser=await launch({});
   try{
     const page=await browser.newPage({viewport:{width:960,height:540}}),errors=[],failed=[];
     page.on('pageerror',e=>errors.push(e.message));page.on('requestfailed',r=>failed.push(r.url()));
@@ -19,7 +20,7 @@ const assert=require('node:assert/strict');
       window.go=()=>{mode='quick';opponents=5;startRace();countdown=.2;keys.gas=true;};window.now=()=>({state,moved:player.distance,cars:rivalAtlases.filter(Boolean).length});
       resize(); setupSavedRace();`)}));
     await page.goto(pathToFileURL(process.cwd()+'/index.html').href);
-    await page.evaluate(()=>go());await page.waitForTimeout(2500);
+    await page.evaluate(()=>go());await page.waitForFunction(()=>now().state==='racing'&&now().cars>=3);
     const now=await page.evaluate(()=>window.now());console.log(now);
     assert.equal(now.state,'racing');assert(now.cars>=3,'rivals have sprites');
     const looks=await page.evaluate(()=>Array.from({length:5},(_,i)=>{

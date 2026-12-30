@@ -1,4 +1,4 @@
-const {args:browserArgs}=require('./support/browser.cjs');
+const {args:browserArgs,launch}=require('./support/browser.cjs');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
@@ -51,7 +51,7 @@ function logic(){
 }
 
 async function browser(){
-  const {chromium}=require('playwright'),b=await chromium.launch({args:browserArgs});
+  const {chromium}=require('playwright'),b=await launch({args:browserArgs});
   try{
     const p=await b.newPage({viewport:{width:960,height:580},reducedMotion:'reduce'});
     const errors=[];

@@ -1,9 +1,9 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({args:browserArgs});
+ const browser=await launch({args:browserArgs});
  try{
  const page=await browser.newPage({viewport:{width:1280,height:720}});
  const errors=[];
@@ -43,8 +43,8 @@ const assert=require('node:assert/strict');
  };
  `;
  await page.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',hooks+'  resize(); setupSavedRace();')}));
- const click=id=>page.locator('[data-go="'+id+'"]').click({timeout:6000});
- const choose=(id,value)=>page.locator('[data-option="'+id+'"]').selectOption({value:String(value)},{timeout:7000});
+ const click=id=>page.locator('[data-go="'+id+'"]').click();
+ const choose=(id,value)=>page.locator('[data-option="'+id+'"]').selectOption({value:String(value)});
  const info=()=>page.evaluate(()=>courseTest.info());
  const maps=new Set();
  await page.goto('file://'+process.cwd()+'/index.html');

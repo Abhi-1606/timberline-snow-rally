@@ -281,6 +281,9 @@ window.rallyWinch = (() => {
           job.driverActor.yaw = heading(job.driverActor, job.truck);
         }
       }
+      // The job is done once the car is aboard. Passing traffic can hold the truck only for a moment.
+      if(departing&&result==='blocked')job.held=(job.held??0)+dt;
+      if(departing&&(job.held>2||job.clock>14)){job.speed=0;phase(job,'complete');return;}
       if(result==='done'){
         job.speed=0;job.route=null;
         if(departing)phase(job,'complete');

@@ -1,4 +1,4 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -101,7 +101,7 @@ function testDynamics(){
 
 async function browserTest(){
   const {chromium}=require('playwright');
-  const browser=await chromium.launch({args:browserArgs});
+  const browser=await launch({args:browserArgs});
   try{
     const page=await browser.newPage({hasTouch:true,viewport:{width:820,height:430},reducedMotion:'reduce'});
     const errors=[];
@@ -129,7 +129,7 @@ async function browserTest(){
     resize(); setupSavedRace();`);
     await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:source}));
     const url=pathToFileURL(process.cwd()+'/index.html').href;
-    const click=id=>page.locator(`[data-go="${id}"]`).click({timeout:10000});
+    const click=id=>page.locator(`[data-go="${id}"]`).click();
     const tick=s=>page.evaluate(s=>qa11.tick(s),s);
     const info=()=>page.evaluate(()=>qa11.status());
     await page.goto(url);

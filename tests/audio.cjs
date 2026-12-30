@@ -1,5 +1,5 @@
 // Sound: the generated engines and textures on their own, then the live mixer in a browser.
-const {args}=require('./support/browser.cjs');
+const {args,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
@@ -159,7 +159,7 @@ async function fallbacks(browser){
 }
 (async()=>{
   samples();
-  const browser=await chromium.launch({args:[...args,'--autoplay-policy=no-user-gesture-required']});
+  const browser=await launch({args:[...args,'--autoplay-policy=no-user-gesture-required']});
   try{await Promise.all([live(browser),fallbacks(browser)]);console.log('PASS engines, surfaces, mixer and fallbacks');}
   finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

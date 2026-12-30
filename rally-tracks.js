@@ -66,18 +66,22 @@ window.rallyTracks = (() => {
       const a=raw[index-1],b=raw[index];
       return a.point.map((v,j)=>mix(v,b.point[j],(distance-a.length)/(b.length-a.length)));
     });
-    const center=d=>{
+    // Road lookups run thousands of times a frame, so they write into a given vector instead of making one.
+    const centerInto=(d,out)=>{
       const sample=wrap(d,length)/length*rows.length;
-      const i=Math.floor(sample);
-      return rows[i].map((v,j)=>mix(v,rows[(i+1)%rows.length][j],sample-i));
+      const i=Math.floor(sample),t=sample-i,a=rows[i],b=rows[(i+1)%rows.length];
+      out[0]=mix(a[0],b[0],t);out[1]=mix(a[1],b[1],t);out[2]=mix(a[2],b[2],t);
+      return out;
     };
+    const center=d=>centerInto(d,[0,0,0]);
+    const headA=[0,0,0],headB=[0,0,0];
     const height=d=>{
       const sample=wrap(d,length)/length*rows.length;
       const i=Math.floor(sample);
       return mix(rows[i][1],rows[(i+1)%rows.length][1],sample-i);
     };
     const heading=d=>{
-      const a=center(d-2.2*ratio),b=center(d+2.2*ratio);
+      const a=centerInto(d-2.2*ratio,headA),b=centerInto(d+2.2*ratio,headB);
       return Math.atan2(b[0]-a[0],b[2]-a[2]);
     };
     const bend=d=>angle(heading(d-9*ratio),heading(d+9*ratio));
@@ -101,12 +105,25 @@ window.rallyTracks = (() => {
     }
     turns.sort((a,b)=>a.d-b.d);
     const width=d=>course.width+course.variation*Math.sin(wrap(d,length)/length*Math.PI*6+.8);
-    const bridgeAt=d=>course.kind==='forest'&&[.085,.171,.574,.865].some(f=>Math.abs(wrap(d,length)/length-f)*meters<6);
+    // Metres from the middle of the road to the fence, wall or bridge rail.
+    const fence=d=>{
+      const f=wrap(d,length)/length;
+      for(let i=0;i<bridges.length;i++)if(Math.abs(f-bridges[i])*meters<6.12)return width(d)+.30;
+      if(course.kind==='ridge'&&f>=.370&&f<=.442)return 7.1;
+      return course.id==='whiteout'?21:width(d)+7.2;
+    };
+    const bridges=course.kind==='forest'?[.085,.171,.574,.865]:[],zones=course.zones;
+    const bridgeAt=d=>{
+      const f=wrap(d,length)/length;
+      for(let i=0;i<bridges.length;i++)if(Math.abs(f-bridges[i])*meters<6)return true;
+      return false;
+    };
     const surface=(d,lane)=>{
       if(Math.abs(lane)*5>width(d)*.94)return 'offroad';
       if(bridgeAt(d))return 'wood';
       const f=wrap(d,length)/length;
-      return course.zones.find(([start,end])=>f>=start&&f<end)?.[2]??'snow';
+      for(let i=0;i<zones.length;i++)if(f>=zones[i][0]&&f<zones[i][1])return zones[i][2];
+      return 'snow';
     };
     // Periodic value noise follows lap distance without a seam at the start line.
     const seed=Array.from(course.id).reduce((n,c)=>n*31+c.charCodeAt(0),0)>>>0;
@@ -135,7 +152,7 @@ window.rallyTracks = (() => {
       return mix(shoulderHeights[i-1],shoulderHeights[i],(absolute-shoulders[i-1])/(shoulders[i]-shoulders[i-1]))+
         u*bank+field*(broad(phase)*1.65+middle(phase)*.65);
     }
-    return {...course,length,meters,ratio,rows,center,height,heading,bend,mapPath,mapPoint,surface,width,turns,bridgeAt,shoulderHeight};
+    return {...course,length,meters,ratio,rows,center,centerInto,height,heading,bend,mapPath,mapPoint,surface,width,turns,bridgeAt,fence,shoulderHeight};
   }
 
   function conditions(mode,elapsed,out={},seed=0){

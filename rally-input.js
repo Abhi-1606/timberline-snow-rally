@@ -26,7 +26,7 @@ window.rallyInput = (() => {
     const button=(buttons,i)=>unit(buttons[i]?.value??Number(Boolean(buttons[i]?.pressed)));
     function poll(pads,config){
       const available=Array.from(pads??[]).filter(i=>i?.connected&&i.mapping==='standard');
-      const active=available.find(item=>item.buttons.some(b=>unit(b.value)>.065)||Math.abs(item.axes[0]??0)>.30);
+      const active=available.find(item=>item.buttons.some(b=>unit(b.value)>.065)||Math.abs(item.axes[0]??0)>.30||Math.abs(item.axes[2]??0)>.40);
       const next=active??available.find(item=>item.index===selection)??available[0]??null;
       const disconnected=selection!==-1&&!available.some(item=>item.index===selection);
       if((next?.index??-1)!==selection){clear();selection=next?.index??-1;}
@@ -34,6 +34,7 @@ window.rallyInput = (() => {
       if(!pad)return {disconnected,connected:false};
       const buttons=pad.buttons.map((_,i)=>button(pad.buttons,i));
       const steer=axis(pad.axes[0],config.dead);
+      const look={x:axis(pad.axes[2]??0,Math.max(.12,config.dead)),y:axis(pad.axes[3]??0,Math.max(.12,config.dead))};
       const rising=i=>(buttons[i]??0)>.55&&(last[i]??0)<=.55;
       const held=buttons.some(n=>n>.035)||Math.abs(steer)>.03;
       if(!armed){
@@ -47,7 +48,7 @@ window.rallyInput = (() => {
       last=buttons;
       const analog=(key)=>{const amount=buttons[bindings[key]]??0;return amount>.035?amount:0;};
       return {disconnected,connected:true,active:held,steer:clamp(steer*config.sensitivity,-1,1),
-        gas:analog('gas'),brake:analog('brake'),handbrake:buttons[bindings.handbrake]>.4,actions,menu};
+        look,gas:analog('gas'),brake:analog('brake'),handbrake:buttons[bindings.handbrake]>.4,actions,menu};
     }
     function vibrate(strength){
       const actuator=pad?.vibrationActuator;

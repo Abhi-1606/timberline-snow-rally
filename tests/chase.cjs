@@ -1,11 +1,11 @@
 // Chase camera: distance, height, framing, smoothness and obstacles on every track with every car.
-const {args}=require('./support/browser.cjs');
+const {args,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{
-  const browser=await chromium.launch({args});
+  const browser=await launch({args});
   try{
     const context=await browser.newContext({viewport:{width:640,height:360}});
     const errors=[];

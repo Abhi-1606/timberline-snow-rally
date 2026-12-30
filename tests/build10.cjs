@@ -1,4 +1,4 @@
-const {args:browserArgs,shot}=require('./support/browser.cjs');
+const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -104,7 +104,7 @@ function logic(){
 
 async function browser(){
   const {chromium}=require('playwright');
-  const browser=await chromium.launch({args:browserArgs});
+  const browser=await launch({args:browserArgs});
   try{
     const p=await browser.newPage({hasTouch:true,viewport:{width:820,height:430},reducedMotion:'reduce'});
     const errors=[];
@@ -136,7 +136,7 @@ async function browser(){
     resize(); setupSavedRace();`);
     await p.route('**/game.js',route=>route.fulfill({contentType:'text/javascript',body:game}));
     const url=pathToFileURL(process.cwd()+'/index.html').href;
-    const click=id=>p.locator(`[data-go="${id}"]`).click({timeout:9000});
+    const click=id=>p.locator(`[data-go="${id}"]`).click();
     const info=()=>p.evaluate(()=>qa10.status);
     const tick=s=>p.evaluate(s=>qa10.tick(s),s);
     const button=(index,value)=>p.evaluate(([i,n])=>{mockPad.buttons[i].value=n;qa10.input();},[index,value]);
