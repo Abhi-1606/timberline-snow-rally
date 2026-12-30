@@ -1,12 +1,12 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 
 const context={window:{}};
-vm.runInNewContext(fs.readFileSync('rally-physics.js','utf8'),context);
+Object.assign(context.window,modules('rally-physics.js'));
 const physics=context.window.timberlinePhysics;
 function maneuver(surface,handling,hz){
   const car={...physics.makeMotion(),speed:90};

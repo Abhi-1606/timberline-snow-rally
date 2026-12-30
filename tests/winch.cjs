@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const context={window:{}};
-vm.runInNewContext(fs.readFileSync('rally-winch.js','utf8'),context);
+Object.assign(context.window,modules('rally-winch.js'));
 const winch=context.window.rallyWinch;
 const wreck={x:0,z:0,yaw:0},size={wide:.92,long:2};
 const circle=(x,z,radius)=>({x,z,radius});

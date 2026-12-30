@@ -1,5 +1,7 @@
 // Original procedural scenery for Timberline’s five routes. All coordinates are in metres.
-window.buildTimberlineLandscape = function ({mesh,triangle,quad,rgb,hash,surface,track,rows,heightAt,fieldGround,length,unitsPerMeter,fieldFence,gates,boundMesh,course,wooded}) {
+import { rallyTesting } from './rally-testing.js';
+
+export const buildTimberlineLandscape = function ({mesh,triangle,quad,rgb,hash,surface,track,rows,heightAt,fieldGround,length,unitsPerMeter,fieldFence,gates,boundMesh,course,wooded}) {
   const chunks = Array.from({length:24},()=>[]);
   const frozenWater=[],banner=[],testMarkers=[],flags=[],watchers=[],sources=[],lamps=[];
   // Tree entries are [x, y, z, height, seed, species]. The forest module draws them.
@@ -387,7 +389,7 @@ window.buildTimberlineLandscape = function ({mesh,triangle,quad,rgb,hash,surface
     panel(out,row,x,h+1.20,Math.max(1.25,label.length*.37+.32),.79,-.061,color);
     lettering(out,row,label,x,h+1.86,-.19,.056,paint.ink);
   }
-  for(const [meters,label] of window.rallyTesting.boards){
+  for(const [meters,label] of rallyTesting.boards){
     const color=label==='ACCEL'?paint.lime:paint.amber;
     const d=meters*unitsPerMeter,row=track(d);
     for(const side of [-1,1]){

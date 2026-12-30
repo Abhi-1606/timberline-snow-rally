@@ -1,4 +1,5 @@
-window.rallyOpponents=(()=>{
+import { timberlinePhysics } from './rally-physics.js';
+export const rallyOpponents=(()=>{
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const wrap=(n,m)=>((n%m)+m)%m;
   const delta=(a,b,len)=>wrap(a-b+len/2,len)-len/2;
@@ -29,7 +30,7 @@ window.rallyOpponents=(()=>{
     cap=Math.min(cap,Math.sqrt(2*brake*visibility)*3.6);
     for(let ahead=5;ahead<=look;ahead+=9){
       const d=near(ahead),surface=course.surface(d,line);
-      const grip=window.timberlinePhysics.rawGrip(surface,tire,spec,weather.grip*
+      const grip=timberlinePhysics.rawGrip(surface,tire,spec,weather.grip*
         road.sample(d,line*5,surface,car.previewCondition??={}).roadGrip);
       const curvature=Math.max(.001,Math.abs(course.bend(d))/18);
       const skill=level.grip*behavior.corner*(surface==='ice'?behavior.ice:1);

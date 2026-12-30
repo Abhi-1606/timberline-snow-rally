@@ -1,5 +1,7 @@
 // Dimensions (metres) and physics coefficients relative to the Alpine Works.
-window.rallyGarage = (() => {
+import { timberlinePhysics } from './rally-physics.js';
+
+export const rallyGarage = (() => {
   const cars = [
     {name:'Alpine Works', description:'Balanced AWD factory hatch', number:'04', paint:'#eff6ff', accent:'#cbff31', trim:'#183454', size:[1,1,1], cap:235, power:1, mass:1, brake:1, steer:1, traction:1, lateral:1, suspension:1, drag:1, offroad:1, driveFront:.52, weightFront:.55, cg:.54, wheelbase:2.53, inertia:1, lock:.34, travel:.21},
     {name:'Frost RS', description:'Light, short-wheelbase FWD hatch', number:'12', paint:'#328bba', accent:'#dbfcff', trim:'#162942', size:[.93,.94,.91], cap:226, power:.93, mass:.85, brake:1.08, steer:1.27, traction:.99, lateral:.99, suspension:1.23, drag:1.04, offroad:1.15, driveFront:1, weightFront:.65, cg:.47, wheelbase:2.30, inertia:.83, lock:.31, travel:.17},
@@ -80,7 +82,7 @@ window.rallyGarage = (() => {
   function stats(index, tire, upgrade, comparison) {
     const spec = comparison??effectiveSpec(index, upgrade);
     const run = (speed,input,surface,seconds,done=()=>false,slip=0)=>{
-      const {makeMotion,step,STEP} = window.timberlinePhysics;
+      const {makeMotion,step,STEP} = timberlinePhysics;
       const car = {...makeMotion(),speed,slip,spec,tire:tires[tire]};
       let time = 0, distance=0;
       while (time < seconds && !done(car)) {

@@ -1,5 +1,8 @@
 // Terrain detail, seamless normal/track textures, and the 12 live FX switches.
-window.createTimberlineFX = function () {
+// Filled when the renderer starts; empty without WebGL.
+export let FX_EFFECTS = [];
+
+export const createTimberlineFX = function () {
   const hash2 = (x, y) => {
     const n = Math.imul(x + 374761393, 668265263) + Math.imul(y + 11, 2147483647);
     const m = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -182,8 +185,7 @@ window.createTimberlineFX = function () {
     set(value) { state[id] = Boolean(value); }
   }));
 
-  window.WORDS = WORDS;
-  window.TIMBERLINE_FX = state;
+  FX_EFFECTS = WORDS;
 
   return { noise, fbm, state, WORDS, createSnowNormal, createRoadNormal, createNoiseAtlas, createMaterialAtlas };
 };

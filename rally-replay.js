@@ -1,11 +1,14 @@
 // Fixed-step recording, read-only playback and an IndexedDB library.
-window.rallyReplay=(()=>{
+import { rallyDamage } from './rally-damage.js';
+import { rallyGarage } from './rally-garage.js';
+
+export const rallyReplay=(()=>{
   const rate=80, maxFrames=27000, frameBlock=256;
   const weatherKeys=['snow','wind','fog','grip','cover'];
   const continuous=['distance','x','yaw','speed','steer','engineRev','throttle','brake','handbrake','slip','heave','pitch','roll',
     'loadLift','loadPitch','rollTilt','health','frost','wiperAngle','longitudinal','lateral','impactVisual'];
   const discrete=['gear','lap','nextGate','rank','recoveryStamp','impactUntil','airborne','crashed','retired','finished','eliminatedAt'];
-  const damageKeys=Object.keys(window.rallyDamage.clean());
+  const damageKeys=Object.keys(rallyDamage.clean());
   const carStride=continuous.length+discrete.length+damageKeys.length+16;
   const header=7+weatherKeys.length;
   const fields=['truck','worker','worker2','driverActor','deckCar','wreck','initial'];
@@ -110,8 +113,8 @@ window.rallyReplay=(()=>{
   function player(record){
     const {data,stride,count}=record;
     const cars=record.meta.cars.map((meta,i)=>{
-      const spec=meta.spec??window.rallyGarage.cars[meta.vehicle.index];
-      return {id:i,vehicle:meta.vehicle,livery:i,spec,tire:window.rallyGarage.tires[meta.tire],
+      const spec=meta.spec??rallyGarage.cars[meta.vehicle.index];
+      return {id:i,vehicle:meta.vehicle,livery:i,spec,tire:rallyGarage.tires[meta.tire],
         damage:{},wheels:Array.from({length:4},()=>({})),wheelSpin:new Float32Array(4)};
     });
     const jobs=new Map(record.jobs.map(entry=>[entry.buffer[0],entry]));

@@ -1,5 +1,5 @@
 // Survey points are [east, elevation, north] in metres. Routes close at the first point.
-window.rallyTracks = (() => {
+export const rallyTracks = (() => {
   const courses = [
     {id:'whiteout',name:'Whiteout Pass',difficulty:'Medium',width:5,variation:0,bank:.105,tire:0,weather:2,day:1,kind:'alpine',
       terrain:'Open alpine slopes and sweeping bends', surfaces:'Compacted snow · ice',

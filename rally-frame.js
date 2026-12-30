@@ -1,5 +1,5 @@
 // Frame timing: turns uneven screen refreshes into steady physics steps, and draws the world between two of them.
-window.rallyFrame=(()=>{
+export const rallyFrame=(()=>{
   // --- Pacing ------------------------------------------------------------------------------------
   // Physics always runs in fixed steps. A slow frame runs more of them, so the race clock keeps real time.
   // A machine that cannot keep up even so is told apart from one long pause.

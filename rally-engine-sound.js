@@ -1,7 +1,9 @@
 // Sound synthesis without an AudioContext: every function returns plain Float32Array samples.
 // Engines are rendered as crank-synchronous loops. Each cylinder fires a pressure pulse into its own
 // header pipe; the pulses meet in a collector and ring through the exhaust pipe and silencer.
-window.rallyEngineSound=(()=>{
+import { rallyLog } from './rally-log.js';
+
+export const rallyEngineSound=(()=>{
   const factory=function(){
   const RATE=32000;
   const RPMS=[900,2000,3500,5000,6500,8000];
@@ -293,7 +295,7 @@ window.rallyEngineSound=(()=>{
       worker=new Worker(url);
       worker.onmessage=({data})=>{const job=waiting.get(data.id);waiting.delete(data.id);if(job)done(job,data.out);};
       worker.onerror=event=>{event.preventDefault?.();worker=null;for(const job of waiting.values())local(job);waiting.clear();};
-    }catch(error){window.rallyLog?.quiet('sound worker',error);worker=null;}
+    }catch(error){rallyLog?.quiet('sound worker',error);worker=null;}
     return job=>{if(!worker)return local(job);waiting.set(++id,job);worker.postMessage({id,job});};
   }
   return {...synth,renderer};

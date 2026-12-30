@@ -1,7 +1,12 @@
 // Mixes the race: engines, turbo, tyres, impacts, wind and rivals. Recordings listed in assets/audio/sounds.js
 // are used when they load; everything else comes from rally-engine-sound.js.
-window.createRallyAudio=function(){
-  const synth=window.rallyEngineSound,files=window.rallySoundFiles??{};
+import { rallySoundFiles } from './assets/audio/sounds.js';
+import { rallyEngineSound } from './rally-engine-sound.js';
+import { rallyLog } from './rally-log.js';
+import './assets/audio/four-cylinder-6300-on.js';
+
+export const createRallyAudio=function(){
+  const synth=rallyEngineSound,files=rallySoundFiles??{};
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const levels={master:85,engine:85,sfx:90,wind:70,ambience:85,rivals:75,interior:85};
   let context=null,muted=false,buses=null,voice=null,running=false;
@@ -219,7 +224,7 @@ window.createRallyAudio=function(){
     }
     request('shot/starter/0',{kind:'shot',name:'starter',take:0});
     prepareEngine(car);prepareWorld();
-    if(context.state!=='running'&&context.state!=='closed')context.resume().catch(error=>window.rallyLog?.quiet('audio resume',error));
+    if(context.state!=='running'&&context.state!=='closed')context.resume().catch(error=>rallyLog?.quiet('audio resume',error));
   }
   // While the game loads: make the generated sounds a first race needs. Nothing is played or decoded yet.
   function preload(car=0){

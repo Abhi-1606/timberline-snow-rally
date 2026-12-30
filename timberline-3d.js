@@ -1,4 +1,19 @@
-window.createTimberline3D = function(canvas,course){
+import { createRallyFleet } from './rally-cars.js';
+import { createRallyCockpit } from './rally-cockpit.js';
+import { rallyCompetition } from './rally-competition.js';
+import { rallyDamage } from './rally-damage.js';
+import { createTimberlineEffects } from './rally-effects.js';
+import { rallyGarage } from './rally-garage.js';
+import { timberlinePhysics } from './rally-physics.js';
+import { createRecoveryMeshes } from './rally-recovery.js';
+import { rallyWeather } from './rally-weather.js';
+import { rallyWinch } from './rally-winch.js';
+import { createTimberlineForest } from './timberline-forest.js';
+import { createTimberlineFX } from './timberline-fx.js';
+import { timberlineGeometry } from './timberline-geometry.js';
+import { buildTimberlineLandscape } from './timberline-landscape.js';
+import { buildTimberlineTerrain } from './timberline-terrain.js';
+export const createTimberline3D = function(canvas,course){
   let engine=createTimberlineRenderer(canvas,course);
   if(!engine)return null;
   canvas.addEventListener('webglcontextlost',event=>{
@@ -54,7 +69,7 @@ function createTimberlineRenderer(canvas,course){
   const photoDepthSupport=gl.getExtension('WEBGL_depth_texture');
   const instancing=gl.getExtension("ANGLE_instanced_arrays");
   const anisoExt=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
-  const fxHelper=window.createTimberlineFX();
+  const fxHelper=createTimberlineFX();
   const fx=fxHelper.state;
 
   const vertexSource = `
@@ -1078,12 +1093,12 @@ function createTimberlineRenderer(canvas,course){
   function movePlayer(player, rotation, distanceStep) {
     const before=pooling,mark=used,rowMark=rowsUsed;
     pooling=true;
-    try{return window.timberlinePhysics.sweepSteps(player,rotation,distanceStep,course,sweepPlayer);}
+    try{return timberlinePhysics.sweepSteps(player,rotation,distanceStep,course,sweepPlayer);}
     finally{pooling=before;used=mark;rowsUsed=rowMark;}
   }
   function sweepPlayer(player, rotation, distanceStep) {
     const lane=player.x??player.lane;
-    const physics=window.timberlinePhysics;
+    const physics=timberlinePhysics;
     const row = track(player.distance);
     const heading = wrapAngle((player.heading ?? trackHeading(row) + player.yaw*Math.PI/180) + rotation);
     const direction = heading + player.slip;
@@ -1145,7 +1160,7 @@ function createTimberlineRenderer(canvas,course){
     triangle(out, a, c, d, color);
   }
 
-  const geometry=window.timberlineGeometry;
+  const geometry=timberlineGeometry;
   function upload3(data){
     const buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -1251,15 +1266,15 @@ function createTimberlineRenderer(canvas,course){
     rowCount=rows.length;
     buildRoad();
     yield 'terrain';
-    const terrain=window.buildTimberlineTerrain({course,rows,noise:fxHelper.noise,fbm:fxHelper.fbm,hash});
+    const terrain=buildTimberlineTerrain({course,rows,noise:fxHelper.noise,fbm:fxHelper.fbm,hash});
     terrainMeshes=terrain.tiles.map(({data,normals})=>{
       const net=mesh(data);net.normalBuffer=upload3(normals);
       return boundMesh(data,net);
     });
     yield 'terrain';
-    landscape=window.buildTimberlineLandscape({mesh:smoothMesh,triangle,quad,rgb,hash,surface,track,rows,course,
-      heightAt:roadHeight,fieldGround:terrain.ground,wooded:terrain.wooded,length:trackLength,unitsPerMeter,fieldFence:window.timberlinePhysics.FIELD_FENCE,
-      gates:window.timberlinePhysics.GATES_PER_LAP,boundMesh});
+    landscape=buildTimberlineLandscape({mesh:smoothMesh,triangle,quad,rgb,hash,surface,track,rows,course,
+      heightAt:roadHeight,fieldGround:terrain.ground,wooded:terrain.wooded,length:trackLength,unitsPerMeter,fieldFence:timberlinePhysics.FIELD_FENCE,
+      gates:timberlinePhysics.GATES_PER_LAP,boundMesh});
     yield 'forest';
     forest.plant(landscape.trees);
     eye=null;viewAim=null;
@@ -1275,7 +1290,7 @@ function createTimberlineRenderer(canvas,course){
     if(!loading)return;
     const rest=loading;loading=null;
     for(const _ of rest);
-    while(lod.length<vehicles.length)lod.push(carMesh(window.createRallyFleet(true,vehicles[lod.length],true)[0]));
+    while(lod.length<vehicles.length)lod.push(carMesh(createRallyFleet(true,vehicles[lod.length],true)[0]));
   }
   // Steps the first load one stage at a time and tells how far it has got.
   function* prepare(){
@@ -1283,11 +1298,11 @@ function createTimberlineRenderer(canvas,course){
     for(const stage of loading??[]){stages.push(stage);yield {stage,share:Math.min(.7,stages.length*.16)};}
     loading=null;
     while(lod.length<vehicles.length){
-      lod.push(unpooled(()=>carMesh(window.createRallyFleet(true,vehicles[lod.length],true)[0])));
+      lod.push(unpooled(()=>carMesh(createRallyFleet(true,vehicles[lod.length],true)[0])));
       yield {stage:'models',share:.7+.3*lod.length/vehicles.length};
     }
   }
-  const forest=window.createTimberlineForest({gl,instancing,hash,anisotropy:anisoExt});
+  const forest=createTimberlineForest({gl,instancing,hash,anisotropy:anisoExt});
   resume();
   const vehicleSurfaces={glass:1,rubber:2,metal:3,brake:3,paint:4,lens:5,trim:6,tail:7};
   function carMesh(faces) {
@@ -1318,14 +1333,14 @@ function createTimberlineRenderer(canvas,course){
     return [...groups].map(([pivot,parts])=>({pivot,net:carMesh(parts.map(face=>({...face,
       points:face.points.map(([x,y,z])=>[x-pivot.x,y-(pivot.y??.34),z-pivot.z])})))}));
   };
-  const vehicles=[{index:0,build:window.rallyGarage.defaults(0)},
-    ...window.rallyCompetition.drivers.map((_,index)=>window.rallyCompetition.opponentVehicle(index))];
-  const standardFaces=window.createRallyFleet(true,vehicles[0])[0];
+  const vehicles=[{index:0,build:rallyGarage.defaults(0)},
+    ...rallyCompetition.drivers.map((_,index)=>rallyCompetition.opponentVehicle(index))];
+  const standardFaces=createRallyFleet(true,vehicles[0])[0];
   // Detailed rivals are built one per frame behind the countdown, so none has to be built mid-race.
   const rivalMeshes=[];
   function rivalMesh(livery){
     return rivalMeshes[livery]??=unpooled(()=>{
-      const faces=window.createRallyFleet(true,vehicles[livery])[0];
+      const faces=createRallyFleet(true,vehicles[livery])[0];
       const wheels=wheelNets(faces);
       return {...shellNets(faces.filter(face=>!face.wheelPart)),wheels,pivots:wheels.map(wheel=>wheel.pivot)};
     });
@@ -1370,14 +1385,14 @@ function createTimberlineRenderer(canvas,course){
     {
       const rimHex=vehicle?.rimColor;
       const bright=color=>{const c=vehicleColor(color);return (c[0]+c[1]+c[2])/3>=.34;};
-      playerFaces=(vehicle?window.createRallyFleet(true,vehicle)[0]:standardFaces).map(face=>
+      playerFaces=(vehicle?createRallyFleet(true,vehicle)[0]:standardFaces).map(face=>
         // Only tint bright metallic rim/spoke faces; keep rubber, discs and pins as they are.
         rimHex&&face.wheelPart&&face.kind==='metal'&&bright(face.color)?{...face,color:rimHex}:face);
     }
     const standard=playerFaces.filter(face=>!face.wheelPart);
     const lamps=standard.filter(face=>face.color==='#ff4652');
     const tail=Math.min(...lamps.flatMap(face=>face.points.map(p=>p[2])));
-    const [sx,sy,sz]=vehicle?window.rallyGarage.cars[vehicle.index].size:[1,1,1];
+    const [sx,sy,sz]=vehicle?rallyGarage.cars[vehicle.index].size:[1,1,1];
     let lensDepth=1.84*sz;
     for(const face of standard)for(const p of face.points)if(p[1]>.48*sy&&p[1]<.84*sy&&Math.abs(p[0])<.6)lensDepth=Math.max(lensDepth,p[2]);
     const aux=carMesh([-.41,-.18,.18,.41].map(x=>({color:'#fff4c7',kind:'lens',points:Array.from({length:18},(_,i)=>{
@@ -1391,7 +1406,7 @@ function createTimberlineRenderer(canvas,course){
     playerMesh={
       ...shellNets(standard),
       wheels:wheelNets(playerFaces),
-      simple:carMesh(window.createRallyFleet(true,vehicle??vehicles[0],true)[0]),
+      simple:carMesh(createRallyFleet(true,vehicle??vehicles[0],true)[0]),
       brake:brakeLights,reverse:reverseLights,aux
     };
     playerMesh.pivots=playerMesh.wheels.map(wheel=>wheel.pivot);
@@ -1402,8 +1417,8 @@ function createTimberlineRenderer(canvas,course){
     const edge = step => [Math.sin(step * Math.PI / 9) * 1.21, .028, Math.cos(step * Math.PI / 9) * 2.27];
     return [0,.028,0,.16,.22,.28, ...edge(i),.16,.22,.28, ...edge(i+1),.16,.22,.28];
   }).flat());
-  const rescue = window.createRecoveryMeshes({mesh:smoothMesh,quad,rgb});
-  const effects = window.createTimberlineEffects(hash);
+  const rescue = createRecoveryMeshes({mesh:smoothMesh,quad,rgb});
+  const effects = createTimberlineEffects(hash);
   const flakeMesh = mesh(effects.flakes,true);
   const sprayMesh = mesh(effects.plumeData,true);
   const tracksMesh = mesh(effects.trailData,true);
@@ -1485,7 +1500,7 @@ function createTimberlineRenderer(canvas,course){
     const around=[...new Set([...landscape.nearby(full[0],full[2]),...landscape.nearby(middle[0],middle[2])])];
     const slim=o=>o.type==='marker'||o.radius<.2,solid=around.filter(o=>!slim(o));
     const reachOf=padding=>{
-      const hit=window.timberlinePhysics.sweepObstacle([pivot[0],pivot[2]],[full[0],full[2]],solid,padding);
+      const hit=timberlinePhysics.sweepObstacle([pivot[0],pivot[2]],[full[0],full[2]],solid,padding);
       return hit?clamp(hit.t-.03,.24,1):1;
     };
     let goal=reachOf(.95),near=8;
@@ -1643,7 +1658,7 @@ function createTimberlineRenderer(canvas,course){
   }
 
   function interior(index){
-    if(!interiors.has(index))unpooled(()=>interiors.set(index,window.createRallyCockpit({mesh:smoothMesh,triangle,quad,rgb},index)));
+    if(!interiors.has(index))unpooled(()=>interiors.set(index,createRallyCockpit({mesh:smoothMesh,triangle,quad,rgb},index)));
     return interiors.get(index);
   }
   function drawCabin(position, right, vertical, forward, mode, player, dt, frame) {
@@ -1662,7 +1677,7 @@ function createTimberlineRenderer(canvas,course){
       draw(cockpit.mirrors,position,right,vertical,forward);
       gl.uniform1i(uniforms.Mirror,0);
     }
-    const revs=window.timberlinePhysics.rpm(player);
+    const revs=timberlinePhysics.rpm(player);
     gl.uniform1f(uniforms.Display,1);
     for(let i=0;i<8;i++)if(revs>(i+1)*880)
       draw(cockpit.rpmLamp,place([-.497+i*.031,1.193,.505]),right,vertical,forward);
@@ -1780,7 +1795,7 @@ function createTimberlineRenderer(canvas,course){
   // Sets how damaged the next bodywork is drawn. Wheels and everything else are drawn undamaged.
   const looks=new WeakMap();
   function setWear(car,condition=car?.damage){
-    const look=window.rallyDamage.appearance(car?condition:null),size=car?.spec?.size;
+    const look=rallyDamage.appearance(car?condition:null),size=car?.spec?.size;
     gl.uniform4fv(uniforms.Dent,look.dent);gl.uniform4fv(uniforms.Wear,look.dent);
     if(size){gl.uniform3fv(uniforms.Body,size);gl.uniform3fv(uniforms.Shell,size);}
     gl.uniform3f(uniforms.Broken,look.glass,look.lamps[0],look.lamps[1]);
@@ -1863,7 +1878,7 @@ function createTimberlineRenderer(canvas,course){
   function drawRecovery(job,elapsed,motion){
     if(!job?.truck||job.phase==='dispatch')return;
     const pose=job.truck,estimate=job.distance;
-    const {offset}=window.rallyWinch;
+    const {offset}=rallyWinch;
     const ground=p=>recoveryProjection(p,estimate).height;
     const direction=[Math.sin(pose.yaw),0,Math.cos(pose.yaw)];
     const drive=truckDrive(job,elapsed);
@@ -1910,7 +1925,7 @@ function createTimberlineRenderer(canvas,course){
     // Draw winch cable when carried (with hook!) by Crew 1 OR attached and pulling the car!
     const showCable=job.cable||job.showCarriedCable;
     if(showCable){
-      const anchor=offset(pose,0,-window.rallyWinch.truckSize.long);
+      const anchor=offset(pose,0,-rallyWinch.truckSize.long);
       const carPose=job.deckCar??job.wreck;
       const targetPt=job.cable?offset(carPose,0,job.plan.end*job.size.long):job.worker;
       const liftEnd=job.cable?(job.carLift??0):0;
@@ -2486,7 +2501,7 @@ function createTimberlineRenderer(canvas,course){
       const low=snowHeight(target,estimate)+.55;
       target[1]=Math.max(low,target[1]);
       if(Math.hypot(target[0]-playerPosition[0],target[2]-playerPosition[2])<2.8&&target[1]<playerPosition[1]+2.45)target[1]=playerPosition[1]+2.45;
-      const hit=window.timberlinePhysics.sweepObstacle([cinemaFocus[0],cinemaFocus[2]],[target[0],target[2]],
+      const hit=timberlinePhysics.sweepObstacle([cinemaFocus[0],cinemaFocus[2]],[target[0],target[2]],
         landscape.nearby(target[0],target[2],2),.55);
       if(hit){const clearance=hit.type==='tree'?10:5.6;target[1]=Math.max(target[1],low+clearance);}
     }
@@ -2498,7 +2513,7 @@ function createTimberlineRenderer(canvas,course){
       if(!menu && !watchRecovery){
         const from=add(playerPosition,[0,1.48,0]);
         const delta=subtract(eye,from);
-        const hit=window.timberlinePhysics.sweepObstacle([from[0],from[2]],[eye[0],eye[2]],
+        const hit=timberlinePhysics.sweepObstacle([from[0],from[2]],[eye[0],eye[2]],
           landscape.nearby(eye[0],eye[2]),.48);
         if(hit){
           const t=Math.max(0,hit.t-.04);
@@ -2615,7 +2630,7 @@ function createTimberlineRenderer(canvas,course){
     gl.uniform1i(uniforms.StreetCount,street.length);
     if(street.length)gl.uniform3fv(streetLoc,street.flatMap(lamp=>lamp.point));
     gl.uniform1f(uniforms.ShadowTexel,1/shadowSize);
-    gl.uniform1f(uniforms.TestSurface,window.rallyWeather.materials.indexOf(frame.testSurface));
+    gl.uniform1f(uniforms.TestSurface,rallyWeather.materials.indexOf(frame.testSurface));
     gl.uniform1f(uniforms.SnowPack,frame.testSurface?0:frame.roadState.cover);
     gl.uniform1i(uniforms.RoadData,4);
     gl.activeTexture(gl.TEXTURE4);

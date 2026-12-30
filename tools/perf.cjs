@@ -1,11 +1,10 @@
 // Frame cost of a real race on every preset.
 // node tools/perf.cjs [game folder] [presets, e.g. 0,2] [frames]
 // cpu: main-thread time of one frame. total: the same plus waiting for the GPU to finish it.
-const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {resolve,join}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {args,software}=require('../tests/support/browser.cjs');
+const {args,software,launch}=require('../tests/support/browser.cjs');
 const direct=require.main===module;
 const root=resolve(direct?process.argv[2]??'.':join(__dirname,'..')),wanted=(direct&&process.argv[3]||'0,1,2,3').split(',').map(Number),frameCount=Number(direct&&process.argv[4]||(software?60:420));
 async function measure(browser,preset,track=1,frames=frameCount){
@@ -65,7 +64,7 @@ async function measure(browser,preset,track=1,frames=frameCount){
 }
 module.exports={measure};
 if(require.main===module)(async()=>{
-  const browser=await chromium.launch({args});
+  const browser=await launch({args});
   try{for(const preset of wanted){const {sites,...r}=await measure(browser,preset);console.log(JSON.stringify(r));if(process.env.SITES)console.log(sites.join('\n'));}}
   finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

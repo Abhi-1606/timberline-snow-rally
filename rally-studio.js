@@ -1,5 +1,8 @@
-window.rallyStudio=(()=>{
-  const replay=window.rallyReplay, escape=replay.escape;
+import { rallyDamage } from './rally-damage.js';
+import { rallyLog } from './rally-log.js';
+import { rallyReplay } from './rally-replay.js';
+export const rallyStudio=(()=>{
+  const replay=rallyReplay, escape=replay.escape;
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const clock=ms=>{
     if(!Number.isFinite(ms))return '—';
@@ -75,7 +78,7 @@ window.rallyStudio=(()=>{
     }
     function showHints(){
       let seen=true;
-      try{seen=localStorage.getItem(hintKey)==='seen';if(!seen)localStorage.setItem(hintKey,'seen');}catch(error){window.rallyLog?.quiet('replay hints',error);}
+      try{seen=localStorage.getItem(hintKey)==='seen';if(!seen)localStorage.setItem(hintKey,'seen');}catch(error){rallyLog?.quiet('replay hints',error);}
       const hints=element.querySelector('.replay-hints');
       if(seen||!hints)return;
       hints.hidden=false;setTimeout(()=>{hints.hidden=true;},6000);
@@ -345,7 +348,7 @@ window.rallyStudio=(()=>{
       (meta.personalBest?'<p>Personal best under matching conditions.</p>':'')+
       '<h3>Checkpoint gaps</h3>'+(gap||'<p>No shared checkpoint available.</p>')+
       '<h3>Component damage</h3><p>'+Object.entries(meta.damage??{}).filter(([,value])=>value>.001).map(([key,value])=>
-        escape(window.rallyDamage.labels[key]??key)+' '+Math.round(value*100)+'%').join(' · ').replace(/^$/,'No recorded component damage')+'</p>'+
+        escape(rallyDamage.labels[key]??key)+' '+Math.round(value*100)+'%').join(' · ').replace(/^$/,'No recorded component damage')+'</p>'+
       '<button data-go="library">Replay library</button> <button data-go="telemetry-back">Back</button>';
   }
   function drawChart(root,record,comparison){

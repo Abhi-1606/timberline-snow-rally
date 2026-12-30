@@ -78,7 +78,7 @@ const fs=require('node:fs');
     for(let option=0;option<count;option++){
       await select('garage-'+field,option);
       const value=(await inspect()).vehicle.build[field];
-      assert.equal(value,field==='paint'?await p.evaluate(i=>rallyGarage.paint[i],option):option);
+      assert.equal(value,field==='paint'?await p.evaluate(async i=>(await import('/rally-garage.js')).rallyGarage.paint[i],option):option);
     }
   }
   for(const [field,color] of [['paint','#387694'],['accent','#f78254']]){

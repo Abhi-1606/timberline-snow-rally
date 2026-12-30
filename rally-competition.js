@@ -1,4 +1,7 @@
-window.rallyCompetition = (() => {
+import { rallyDamage } from './rally-damage.js';
+import { rallyGarage } from './rally-garage.js';
+import { timberlinePhysics } from './rally-physics.js';
+export const rallyCompetition = (() => {
   const modes = [
     ['quick','Quick Race','Race a custom field over 1, 3 or 5 laps.'],
     ['trial','Time Trial','Run a solo timed lap against your best matching ghost.'],
@@ -23,7 +26,7 @@ window.rallyCompetition = (() => {
   const liveries=[['#c55432','#ffd389'],['#424ed1','#e4f560'],['#f0f5f8','#e64058'],['#473c55','#f79238'],['#728a95','#ee5c43']];
   const opponentVehicle=index=>{
     const driver=drivers[index];
-    const build=window.rallyGarage.defaults(driver.vehicle);
+    const build=rallyGarage.defaults(driver.vehicle);
     const [paint,accent]=liveries[index];
     Object.assign(build,{paint,accent,number:driver.number,livery:index%5});
     return {index:driver.vehicle,build};
@@ -63,7 +66,7 @@ window.rallyCompetition = (() => {
           (r.time===null||Number.isFinite(r.time)&&r.time>0)))break;
       rounds.push(round.map((r,i)=>({id:r.id,status:r.status,time:r.time,points:r.status==='DNF'?0:points[i]})));
     }
-    return {version:1,difficulty:int(raw.difficulty,0,4,2),rounds,service:window.rallyDamage?.service(raw.service)??null};
+    return {version:1,difficulty:int(raw.difficulty,0,4,2),rounds,service:rallyDamage?.service(raw.service)??null};
   }
   function table(series){
     return Array.from({length:6},(_,id)=>{
@@ -106,7 +109,7 @@ window.rallyCompetition = (() => {
     return clamp(now*.88-(approach+exit)*.56,-.43,.43)*course.width(distance)/5;
   }
   function planning(course,car,grip,level){
-    const surface=window.timberlinePhysics.rawGrip;
+    const surface=timberlinePhysics.rawGrip;
     const scale=course.ratio, stride=course.length/240;
     const trackCap=car.spec.cap;
     const speed=[];

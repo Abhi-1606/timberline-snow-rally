@@ -2,7 +2,7 @@
 const {args,launch}=require('./support/browser.cjs');
 const {pathToFileURL}=require('node:url');
 const {readFileSync}=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const assert=require('node:assert/strict');
 const url=pathToFileURL(process.cwd()+'/index.html').href;
 const game=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`window.qaMenu={
@@ -13,8 +13,8 @@ const game=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();
 
 // The daily rules on their own: the same date always gives the same race, and saves are cleaned.
 function dailyRules(){
-  const context={window:{}};vm.createContext(context);
-  vm.runInContext(readFileSync('rally-daily.js','utf8'),context);
+  const context={window:{}};
+  Object.assign(context.window,modules('rally-daily.js'));
   const daily=context.window.rallyDaily,counts={tracks:5,cars:4,weathers:5,times:4};
   const a=daily.forDate(new Date(2026,11,31),counts),b=daily.forDate(new Date(2026,11,31,23,59),counts);
   assert.deepEqual({...a},{...b},'one challenge a day');

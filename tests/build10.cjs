@@ -1,13 +1,13 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const {pathToFileURL}=require('node:url');
 
 function logic(){
-  const context=vm.createContext({window:{}});
+  const context={window:{}};
   for(const name of ['rally-tracks','rally-damage','rally-garage','rally-physics','rally-career','rally-input','rally-academy','rally-storage'])
-    vm.runInContext(fs.readFileSync(name+'.js','utf8'),context);
+    Object.assign(context.window,modules(name+'.js'));
   const {rallyInput:input,rallyStorage:storage,rallyCareer:career,rallyAcademy:academy,rallyTracks:tracks,
     timberlinePhysics:physics}=context.window;
   const controller=input.create(), bindings=input.validate(null);
@@ -202,7 +202,8 @@ async function browser(){
     await tick(2);assert.equal((await info()).penalty,4000);
     await p.evaluate(()=>qa10.slow());assert((await info()).scale<1);
     await home();
-    await p.evaluate(()=>{
+    await p.evaluate(async()=>{
+      const {rallyCareer}=await import('/rally-career.js');
       const state=rallyCareer.validate(null);
       state.version=1;state.tc=3200;state.xp=970;state.profile.name='Build Nine Driver';
       state.service.cars[0].health=63;state.service.cars[0].condition.engine=.5;

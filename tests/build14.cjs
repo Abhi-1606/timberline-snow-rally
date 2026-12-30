@@ -1,13 +1,13 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const {pathToFileURL}=require('node:url');
 
 function logic(){
-  const context=vm.createContext({window:{}});
+  const context={window:{}};
   for(const name of ['rally-damage','rally-garage','rally-replay']){
-    vm.runInContext(fs.readFileSync(name+'.js','utf8'),context);
+    Object.assign(context.window,modules(name+'.js'));
   }
   const {rallyReplay:replay,rallyGarage:garage}=context.window;
   const car={id:0,distance:18,x:0,yaw:170,speed:100,gear:3,health:100,throttle:.75,wheels:Array.from({length:4},()=>({compression:.12}))};

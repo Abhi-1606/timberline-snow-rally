@@ -7,7 +7,7 @@ export default [
   js.configs.recommended,
   {
     files:['**/*.js','**/*.mjs'],
-    languageOptions:{ecmaVersion:2024,sourceType:'script',globals:{...globals.browser}},
+    languageOptions:{ecmaVersion:2024,sourceType:'module',globals:{...globals.browser}},
     rules:{'no-unused-vars':['warn',{args:'none',caughtErrors:'none'}],'no-empty':['error',{allowEmptyCatch:true}]}
   },
   {files:['**/*.mjs','tests/unit/**/*.js'],languageOptions:{sourceType:'module',globals:{...globals.node}}},

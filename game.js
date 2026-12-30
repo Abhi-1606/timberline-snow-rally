@@ -1,3 +1,29 @@
+import './rally-log.js';
+import { rallyAcademy } from './rally-academy.js';
+import { createRallyAudio } from './rally-audio.js';
+import { rallyCareerUI } from './rally-career-ui.js';
+import { rallyCareer } from './rally-career.js';
+import { createRallyFleet } from './rally-cars.js';
+import { rallyCodriver } from './rally-codriver.js';
+import { rallyCompetition } from './rally-competition.js';
+import { rallyDaily } from './rally-daily.js';
+import { rallyDamage } from './rally-damage.js';
+import { rallyFrame } from './rally-frame.js';
+import { rallyGarage } from './rally-garage.js';
+import { rallyInput } from './rally-input.js';
+import { rallyLog } from './rally-log.js';
+import { rallyOpponents } from './rally-opponents.js';
+import { timberlinePhysics } from './rally-physics.js';
+import { rallyReplay } from './rally-replay.js';
+import { rallyStorage } from './rally-storage.js';
+import { rallyStudio } from './rally-studio.js';
+import { rallyTesting } from './rally-testing.js';
+import { rallyTracks } from './rally-tracks.js';
+import { rallyWeather } from './rally-weather.js';
+import { rallyWinch } from './rally-winch.js';
+import { createTimberline3D } from './timberline-3d.js';
+import { FX_EFFECTS } from './timberline-fx.js';
+import { createWinterRendering } from './winter-rendering.js';
 (() => {
   'use strict';
 
@@ -7,21 +33,21 @@
   const $ = (selector) => document.querySelector(selector);
   const TAU = Math.PI * 2;
   let TOTAL_LAPS = 3;
-  const trackData=window.rallyTracks;
+  const trackData=rallyTracks;
   let course=trackData.courses[0],TRACK_LENGTH=course.length;
   let weatherMode=course.weather,dayMode=course.day;
-  const weatherSystem=window.rallyWeather;
+  const weatherSystem=rallyWeather;
   let roadState=weatherSystem.create(course);
   let roadSeed=weatherSystem.seedFor(course.id);
   const weatherBlend={},raceWeather={};
   let weatherNow=trackData.conditions(weatherMode,0,weatherBlend);
-  const physics = window.timberlinePhysics;
-  const replaySystem=window.rallyReplay,studioUI=window.rallyStudio;
+  const physics = timberlinePhysics;
+  const replaySystem=rallyReplay,studioUI=rallyStudio;
   const PHYSICS_VERSION=13;
-  const testing=window.rallyTesting;
+  const testing=rallyTesting;
   let testActive=false,testRun=null;
   let testSurface=null,testSetup=null;
-  const damageModel=window.rallyDamage;
+  const damageModel=rallyDamage;
   const { MAX_SPEED, FIELD_LIMIT, FIELD_FENCE, STEP } = physics;
   const GATES_PER_LAP = physics.GATES_PER_LAP;
   let GATE_SPACING = TRACK_LENGTH / GATES_PER_LAP;
@@ -34,8 +60,8 @@
   const courseGap = (a,b) => ((a-b+TRACK_LENGTH/2)%TRACK_LENGTH+TRACK_LENGTH)%TRACK_LENGTH-TRACK_LENGTH/2;
   const keys = { left: false, right: false, gas: false, brake: false, handbrake: false };
   const keyboard = new Map(), touchButtons = new Map();
-  const inputRules=window.rallyInput, controller=inputRules.create();
-  const academyRules=window.rallyAcademy;
+  const inputRules=rallyInput, controller=inputRules.create();
+  const academyRules=rallyAcademy;
   let padInput={}, inputDevice='keyboard', wheelInput=null, pendingImport=null, focused=true;
   const ui = {
     start: $('#start-screen'), hud: $('#hud'),
@@ -48,7 +74,7 @@
   let W = 0, H = 0, dpr = 1, last = 0, state = 'menu', countdown = 0;
   let player, racers, snow, elapsed, lapStarted, lapTimes, shake = 0, flash = 0;
   let recovery, recoveryQueue, pausedFrom;
-  const pacing=window.rallyFrame.pacer(STEP),motion=window.rallyFrame.smoother(),scaling=window.rallyFrame.scaler();
+  const pacing=rallyFrame.pacer(STEP),motion=rallyFrame.smoother(),scaling=rallyFrame.scaler();
   let penalty = 0, resetUntil = 0, resetNoticeUntil = 0, resetNotice = '';
 
   const CAR_FRAME_WIDTH = 320;
@@ -56,8 +82,8 @@
   const CAR_FRAME_STEP = 6;
   const CAR_MAX_ANGLE = 24;
   const CAR_FRAME_COUNT = 9;
-  const winter = window.createWinterRendering();
-  const audio = window.createRallyAudio();
+  const winter = createWinterRendering();
+  const audio = createRallyAudio();
   // Saved choices of the removed Close Chase and Passenger views fall back to Chase.
   const viewNames = { chase:'Chase', hood:'Hood', cockpit:'Cockpit' };
   const viewModes = Object.keys(viewNames);
@@ -67,7 +93,7 @@
   try {
     const preferred = window.localStorage.getItem(cameraStorageKey);
     if (viewModes.includes(preferred)) camera.mode = preferred;
-  } catch (error) { window.rallyLog.quiet('camera preference',error); }
+  } catch (error) { rallyLog.quiet('camera preference',error); }
   let renderedView = 'chase', cameraNoticeUntil = 0, cameraHelpUntil = 0;
   let canvasCamera = {horizon:.46,width:.58,reach:950,carY:.84,scale:1,hood:0};
   const cameraButton = $('#camera-btn');
@@ -84,7 +110,7 @@
   let scene3D = null;
   let sceneActive = false;
   try {
-    scene3D = window.createTimberline3D(sceneCanvas, course);
+    scene3D = createTimberline3D(sceneCanvas, course);
   } catch (error) {
     console.warn('Timberline is using its Canvas renderer.', error);
   }
@@ -111,7 +137,7 @@
   const arrows={arrowup:'gas',arrowdown:'brake',arrowleft:'left',arrowright:'right'};
   const allowed=k=>typeof k==='string' && /^(?:[a-z0-9 ]|escape)$/.test(k);
   const keyName=k=>k===' '?'Space':k==='escape'?'Esc':k.toUpperCase();
-  const storage=window.rallyStorage.create((()=>{try{return window.localStorage;}catch(error){window.rallyLog.quiet('storage',error);return null;}})());
+  const storage=rallyStorage.create((()=>{try{return window.localStorage;}catch(error){rallyLog.quiet('storage',error);return null;}})());
   const {read,save}=storage;
   let padBindings=inputRules.validate(read('pad',null));
   let academyProgress=academyRules.progress(read('academy',null)), academyRun=null, academyComplete=false;
@@ -150,8 +176,8 @@
   const bestLap=track=>records.reduce((t,r)=>track&&(r.track??'whiteout')!==track?t:Math.min(t,...r.times),Infinity);
   const settingTabs=['Graphics','Audio','Gameplay','Controls','Co-driver','Accessibility','Save Data'];
   let screen='',tab='Graphics',capture='',result='',opponents=5,lastRank=0,changeUntil=0;
-  const competition=window.rallyCompetition;
-  const opponentsAI=window.rallyOpponents,notes=window.rallyCodriver,voice=notes.speech();
+  const competition=rallyCompetition;
+  const opponentsAI=rallyOpponents,notes=rallyCodriver,voice=notes.speech();
   let recorder=null,latestReplay=null,recordCars=[],replayEventPending=false,replayRoadDrag=false,replayOffRoad=false,replayPhase='';
   let latestWrite=Promise.resolve(),libraryItems=[],libraryMessage='',libraryDelete='',telemetryRecord=null,telemetryOrigin='results';
   let outsideStudio='',studioCourse=null,studioFrame=null,studioShot=null;
@@ -159,7 +185,7 @@
   const studio=studioUI.create($('#studio'),{exit:leaveStudio,photo:openPhoto,capture:downloadPhoto});
   let spokenNote=-Infinity,callingUntil=0;
   const splitGrid=[];
-  const careerRules=window.rallyCareer;
+  const careerRules=rallyCareer;
   let career=careerRules.validate(read('career',null));
   let careerEvent=0,careerRound=0,careerTab='events',careerPart='engine',careerNotice='';
   let careerAttempt=0,careerDrift=0,careerRecoveries=0,careerRouteFault=false;
@@ -173,7 +199,7 @@
   let championships=Array.isArray(read('championshipHistory',[]))?
     read('championshipHistory',[]).map(competition.championship).filter(item=>item?.rounds.length===5).slice(-12):[];
   let ghostStore=competition.ghosts(read('ghosts',null));
-  const dailyRules=window.rallyDaily;
+  const dailyRules=rallyDaily;
   let dailyStore=dailyRules.validate(read('daily',null)),dailyRun=null,dailyResult=null;
   let ghost=null,legacyGhost=false,ghostSamples=[],ghostPeak=0,lapValid=true,routeViolation=false,sectorMarks=[],lapSectors=[],completedSectors=[];
   let sessionDistance=0,peakSpeed=0,eliminationAt=25000;
@@ -585,7 +611,7 @@
         (scene3D?select('Vehicle shadows','shadow',['Off','Soft','Layered'],options.shadow)+select('Environment detail','world',labels,options.world)+select('Opponent detail','detail',labels,options.detail):'')+
         select('Snow particles','snow',labels,options.snow)+toggle('Adaptive render resolution','adaptive')+
         (scene3D?.ready?select('Shadow map resolution','shadowMap',['512 px','1024 px','2048 px'],options.shadowMap)+
-          range('Motion blur strength','blurStrength')+window.WORDS.map(item=>toggle(item.name,effectName(item.id))).join(''):
+          range('Motion blur strength','blurStrength')+FX_EFFECTS.map(item=>toggle(item.name,effectName(item.id))).join(''):
           '<p>Simplified Canvas renderer active. WebGL graphics controls require an available WebGL context.</p>')+
         toggle('Camera shake','shake')+toggle('Performance overlay','fps')+fullscreenButton(),
       Audio:()=>range('Master volume','master')+range('Engine','engine')+range('Rival engines','rivals')+range('Interior sound','interior')+range('Sound effects','sfx')+range('Wind','wind')+range('Trackside ambience','ambience')+toggle('Mute','mute'),
@@ -616,7 +642,7 @@
       '<div role="status" id="message"></div><footer>'+button('back','Back','primary')+button('defaults','Restore defaults')+'</footer>';
 
   }
-  const garage = window.rallyGarage;
+  const garage = rallyGarage;
   let garageSave = garage.validate(read('garage',null));
   let garageTab = 'fleet', garageFrom = 'home';
   const orbit = {yaw:.67, zoom:7.3};
@@ -624,7 +650,7 @@
   const upgrade = () => garageSave.upgrades[garageSave.selected];
   const chosen = () => garage.effectiveSpec(garageSave.selected, upgrade());
   // Text that comes from saves, backups or replays is escaped before it becomes part of a page.
-  const text=window.rallyReplay.escape;
+  const text=rallyReplay.escape;
   function vehicleLabel(index,number){
     const model = garage.cars[index] || garage.cars[0];
     return model.name+' #'+(garage.number(number)?number:model.number);
@@ -1130,7 +1156,7 @@
         <p class="title-prompt">${matchMedia('(pointer: coarse)').matches?'Tap to start':'Press any key'}</p>`,
       credits:creditsPage,
       setup:raceSetup,
-      career:()=>storage.writable()?window.rallyCareerUI.page(career,careerTab,careerPart,careerNotice||storage.status()):
+      career:()=>storage.writable()?rallyCareerUI.page(career,careerTab,careerPart,careerNotice||storage.status()):
         '<p role="status">'+storage.status()+'</p>'+button('save-data','Open Save Data','primary')+button('home','Main Menu'),
       academy:academyPage,
       'test-settings':testSetupPage,
@@ -1173,7 +1199,7 @@
     (initial&&!initial.disabled?initial:ui.start.querySelector('button:not(:disabled),select'))?.focus({preventScroll:!initial});
   }
   function apply(){
-    for(const item of window.WORDS??[])item.set(options[effectName(item.id)]);
+    for(const item of FX_EFFECTS??[])item.set(options[effectName(item.id)]);
     if(fxPanel&&!fxPanel.hidden)buildFxPanel();
     muted=options.mute;audio.configure(options);
     muteButton.textContent=muted?'SOUND OFF':'SOUND ON';
@@ -1191,7 +1217,7 @@
     document.documentElement.dataset.motion=reducedMotion()?'off':'on';
     ui.mobile.classList.toggle('wheel-mode',options.touchWheel);
     save('options',options);save('keys',binds);
-    try{localStorage.setItem(cameraStorageKey,camera.mode);}catch(error){window.rallyLog.quiet('camera preference',error);}
+    try{localStorage.setItem(cameraStorageKey,camera.mode);}catch(error){rallyLog.quiet('camera preference',error);}
     syncCameraControls();
   }
   function backScreen(){
@@ -1340,7 +1366,7 @@
     }
     if(id==='fullscreen'){
       try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
-      catch(error){window.rallyLog.quiet('fullscreen',error);if($('#message'))$('#message').textContent='Fullscreen unavailable in this browser view.';}
+      catch(error){rallyLog.quiet('fullscreen',error);if($('#message'))$('#message').textContent='Fullscreen unavailable in this browser view.';}
       return;
     }
     if(id.startsWith('tab-')&&settingTabs.includes(id.slice(4)))return show('settings',id);
@@ -1538,7 +1564,7 @@
     camera.mode = supported[(supported.indexOf(current) + 1) % supported.length];
     camera.recoveryView = player.crashed;
     resetLook();
-    try { window.localStorage.setItem(cameraStorageKey,camera.mode); } catch (error) { window.rallyLog.quiet('camera preference',error); }
+    try { window.localStorage.setItem(cameraStorageKey,camera.mode); } catch (error) { rallyLog.quiet('camera preference',error); }
     cameraNotice.textContent = viewNames[camera.mode];
     cameraNoticeUntil = performance.now()+1750;
     cameraNotice.hidden = false;
@@ -1891,7 +1917,7 @@
     syncCameraControls();
   }
 
-  const winch=window.rallyWinch;
+  const winch=rallyWinch;
   const recoveryPanel=$('#recovery-panel');
   const recoveryMessage=$('#recovery-message');
   const recoveryAlternative=$('#recovery-alternative');
@@ -2944,10 +2970,10 @@
   function drawCar(x, y, scale, livery, yaw, ice = true, selected=null) {
     const key=selected&&JSON.stringify(selected);
     if(key&&key!==previewKey){
-      previewAtlas=window.createRallyFleet(false,selected)[0];
+      previewAtlas=createRallyFleet(false,selected)[0];
       previewKey=key;
     }
-    const atlas = key ? previewAtlas : rivalAtlases[livery]??=window.createRallyFleet(false,competition.opponentVehicle(livery-1))[0];
+    const atlas = key ? previewAtlas : rivalAtlases[livery]??=createRallyFleet(false,competition.opponentVehicle(livery-1))[0];
     const angle = Math.max(-CAR_MAX_ANGLE, Math.min(CAR_MAX_ANGLE, yaw));
     const frame = Math.round((angle + CAR_MAX_ANGLE) / CAR_FRAME_STEP);
     const pixelScale = scale * .62;
@@ -3408,7 +3434,7 @@
         if(smooth){motion.restore();elapsed=exactElapsed;}
       }
     }
-    if(options.fps)(overlay??=window.rallyFrame.monitor($('#fps')))(now,period,performance.now()-began,scene3D?.draws?.());
+    if(options.fps)(overlay??=rallyFrame.monitor($('#fps')))(now,period,performance.now()-began,scene3D?.draws?.());
     requestAnimationFrame(loop);
   }
 
@@ -3486,7 +3512,7 @@
   function pollController(){
     if(!focused||document.hidden||!navigator.getGamepads)return;
     let pads;
-    try{pads=navigator.getGamepads();}catch(error){window.rallyLog.quiet('controllers',error);return;}
+    try{pads=navigator.getGamepads();}catch(error){rallyLog.quiet('controllers',error);return;}
     const frame=controller.poll(pads,{bindings:padBindings,dead:options.padDead/100,sensitivity:options.padSteer/100});
     if(frame.disconnected){
       clearInputs();if(inputDevice==='controller')useInput('keyboard');
@@ -3573,7 +3599,7 @@
       if (state !== 'racing' && state !== 'countdown') return;
       e.preventDefault();
       useInput('touch');
-      if(btn.hasPointerCapture(e.pointerId)===false)try{btn.setPointerCapture(e.pointerId);}catch(error){window.rallyLog.quiet('touch button',error);}
+      if(btn.hasPointerCapture(e.pointerId)===false)try{btn.setPointerCapture(e.pointerId);}catch(error){rallyLog.quiet('touch button',error);}
       touchButtons.set(e.pointerId,name);
       syncInputs();
     });
@@ -3589,7 +3615,7 @@
     if(screen||wheelInput)return;
     e.preventDefault();useInput('touch');
     wheelInput={id:e.pointerId,start:e.clientX,steer:0};
-    try{wheel.setPointerCapture(e.pointerId);}catch(error){window.rallyLog.quiet('touch wheel',error);}
+    try{wheel.setPointerCapture(e.pointerId);}catch(error){rallyLog.quiet('touch wheel',error);}
   });
   wheel.addEventListener('pointermove',e=>{
     if(wheelInput?.id!==e.pointerId)return;
@@ -3617,8 +3643,8 @@
   const fxBtn = $('#fx-btn');
   const fxPanel = $('#fx-panel');
   function buildFxPanel() {
-    if (!fxPanel || !window.WORDS) return;
-    fxPanel.innerHTML = window.WORDS.map((item, i) =>
+    if (!fxPanel || !FX_EFFECTS) return;
+    fxPanel.innerHTML = FX_EFFECTS.map((item, i) =>
       `<label><span>${item.name}</span><input type="checkbox" data-fx-index="${i}" ${item.on ? 'checked' : ''}></label>`
     ).join('');
   }
@@ -3632,7 +3658,7 @@
     fxPanel.addEventListener('change', ({ target }) => {
       const idx = target.dataset.fxIndex;
       if (idx === undefined) return;
-      const item = window.WORDS?.[Number(idx)];
+      const item = FX_EFFECTS?.[Number(idx)];
       if(item){options[effectName(item.id)]=target.checked;apply();}
     });
   }
@@ -3652,9 +3678,9 @@
   // The title screen opens a session once; after that the game goes straight to the menu.
   let titleSince=0;
   const titleKey='timberline.title';
-  function titleWanted(){try{return sessionStorage.getItem(titleKey)!=='seen';}catch(error){window.rallyLog.quiet('title',error);return false;}}
+  function titleWanted(){try{return sessionStorage.getItem(titleKey)!=='seen';}catch(error){rallyLog.quiet('title',error);return false;}}
   function leaveTitle(){
-    try{sessionStorage.setItem(titleKey,'seen');}catch(error){window.rallyLog.quiet('title',error);}
+    try{sessionStorage.setItem(titleKey,'seen');}catch(error){rallyLog.quiet('title',error);}
     audio.unlock(player?.vehicle?.index??0);audio.beep(false,true);
     show('home','setup');
   }

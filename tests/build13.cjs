@@ -1,13 +1,13 @@
 const {args:browserArgs,launch}=require('./support/browser.cjs');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 
 function logic(){
-  const vmContext=vm.createContext({window:{}});
+  const vmContext={window:{}};
   for(const module of ['rally-tracks','rally-garage','rally-physics','rally-weather','rally-competition','rally-opponents','rally-codriver']){
-    vm.runInContext(fs.readFileSync(module+'.js','utf8'),vmContext);
+    Object.assign(vmContext.window,modules(module+'.js'));
   }
   const {rallyTracks:tracks,rallyWeather:weather,rallyGarage:garage,rallyCompetition:competition,
     rallyOpponents:ai,rallyCodriver:notes}=vmContext.window;

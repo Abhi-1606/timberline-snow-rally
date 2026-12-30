@@ -1,5 +1,5 @@
 // Cabin and driver share the car's local axes: +X right, +Y up, +Z forward.
-window.createRallyCockpit = function ({ mesh, triangle, quad, rgb },variant=0) {
+export const createRallyCockpit = function ({ mesh, triangle, quad, rgb },variant=0) {
   const cabin = [], body = [], helmet = [], wheel = [], arm = [], glove = [], shifter=[], brakeLever=[], mirrors=[], pedal=[], wiper=[],rpmLamp=[],warning=[];
   const charcoal = rgb('#202730'), carbon = rgb(['#353e49','#233e52','#4b303b','#344836'][variant]), steel = rgb('#8694a0');
   const suit = rgb('#254966'), fabric = rgb('#17354d'), harness = rgb(['#d74131','#47c8ea','#ff6946','#dbbf46'][variant]);

@@ -4,11 +4,11 @@ const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 
 // Trails sit under the drawn wheel hubs, stop in the air, and spray grows with speed and wheel slip.
 // Damage decides whether the engine steams or smokes, so it is loaded first.
-const box={window:{}};vm.createContext(box);for(const f of ['rally-damage.js','rally-effects.js'])vm.runInContext(readFileSync(f,'utf8'),box);
+const box={window:{}};for(const f of ['rally-damage.js','rally-effects.js'])Object.assign(box.window,modules(f));
 const hash=n=>((Math.sin(n)*1000)%1+1)%1;
 function effects(car,steps=12){
   const system=box.window.createTimberlineEffects(hash);let out;
@@ -55,8 +55,8 @@ async function verify(){
           return pixels;
         };
         const delta=(a,b)=>{let n=0;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>6)n++;return 400*n/a.length;};
-        for(const item of WORDS)item.set(true);
-        for(const item of WORDS){
+        for(const item of FX_EFFECTS)item.set(true);
+        for(const item of FX_EFFECTS){
           const v=views[item.id],on=draw(v),again=draw(v);
           item.set(false);const off=draw(v);item.set(true);
           result[item.id]=[delta(on,again),delta(on,off)];

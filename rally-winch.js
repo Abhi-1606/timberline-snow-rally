@@ -1,6 +1,6 @@
 // Recovery planning and simulation use horizontal world metres and model footprints.
 // Rendering supplies terrain heights separately so actors remain on the road grade.
-window.rallyWinch = (() => {
+export const rallyWinch = (() => {
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const angle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
   const heading=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);

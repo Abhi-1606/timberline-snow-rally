@@ -1,4 +1,4 @@
-window.rallyAcademy=(()=>{
+export const rallyAcademy=(()=>{
   const lessons=[
     {title:'First drive',track:0,instructions:'Accelerate gently, steer through the opening bend, and keep all four wheels on the road.',goal:'Reach 30 km/h and cover 65 m on the road.'},
     {title:'Acceleration and braking',track:2,instructions:'Build speed on the straight. Squeeze the brake and ease off as the car stops. Releasing and reapplying a keyboard brake gives you more control.',goal:'Reach 50 km/h, then stop using the brake.'},

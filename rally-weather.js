@@ -1,4 +1,4 @@
-window.rallyWeather=(()=>{
+export const rallyWeather=(()=>{
   const width=256, lanes=16;
   const materials=['snow','loose','offroad','ice','gravel','wood','asphalt'];
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

@@ -1,13 +1,13 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const {pathToFileURL}=require('node:url');
 
 function testDynamics(){
-  const context=vm.createContext({window:{}});
+  const context={window:{}};
   for(const module of ['rally-tracks','rally-garage','rally-physics','rally-testing','rally-damage','rally-career']){
-    vm.runInContext(fs.readFileSync(module+'.js','utf8'),context);
+    Object.assign(context.window,modules(module+'.js'));
   }
   const {timberlinePhysics:p,rallyGarage:g,rallyTracks:tracks,rallyTesting:testing,rallyCareer:career}=context.window;
   const driver=(spec,tire=0)=>({...p.makeMotion(),spec,tire:g.tires[tire]});

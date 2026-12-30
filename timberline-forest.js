@@ -1,6 +1,6 @@
 // Instanced winter forest. Trees use modelled boughs near the camera, simplified boughs in the
 // middle distance and impostors rendered from the same models beyond that.
-window.createTimberlineForest=function({gl,instancing,hash,derivatives,anisotropy}){
+export const createTimberlineForest=function({gl,instancing,hash,derivatives,anisotropy}){
   const TAU=Math.PI*2, STRIDE=9, VARIANTS=8, CELL=128;
   const mix=(a,b,t)=>a+(b-a)*t, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 

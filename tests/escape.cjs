@@ -27,7 +27,7 @@ const evil=(tag)=>'<img src="x" data-planted="'+tag+'" onerror="window.planted=(
     assert.match(await page.locator('#start-screen').innerText(),/<img src="x"/,'the status is shown as plain text');
     // A replay saved under a hostile title, with hostile names and event labels inside.
     const saved=await page.evaluate(async()=>{
-      const replay=window.rallyReplay,garage=window.rallyGarage;
+      const {rallyReplay:replay}=await import('/rally-replay.js'),{rallyGarage:garage}=await import('/rally-garage.js');
       const car={id:0,distance:18,x:0,yaw:0,speed:100,gear:3,health:100,throttle:.75,wheels:Array.from({length:4},()=>({compression:.12}))};
       const recorder=replay.recorder({track:'whiteout',cars:[{vehicle:{index:0,build:garage.defaults(0)},tire:0,name:evil('driver')}]});
       const weather={snow:.1,wind:2,fog:.004,grip:.99,cover:.4,name:evil('weather name')};

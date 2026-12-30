@@ -5,9 +5,7 @@ const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
-global.window={};
-require('../rally-frame.js');
-const {pacer,smoother,scaler}=window.rallyFrame,STEP=1/120;
+const {pacer,smoother,scaler}=require('../rally-frame.js').rallyFrame,STEP=1/120;
 
 // A car at a steady 180 km/h must move the same distance on every drawn frame, whatever the screen's rate.
 for(const hz of [30,50,60,75,90,120,144,165]){

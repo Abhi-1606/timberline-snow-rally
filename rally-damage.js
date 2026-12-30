@@ -1,5 +1,5 @@
 // Component conditions are normalized loss values (0 = intact, 1 = failed).
-window.rallyDamage = (() => {
+export const rallyDamage = (() => {
   const labels={engine:'Engine',transmission:'Transmission',suspension:'Suspension',steering:'Steering',
     brakes:'Brakes',tires:'Tires',front:'Front bodywork',rear:'Rear bodywork',left:'Left bodywork',
     right:'Right bodywork',glass:'Windshield',lampLeft:'Left headlight',lampRight:'Right headlight'};

@@ -1,4 +1,4 @@
-window.createRecoveryMeshes = function ({mesh, quad, rgb}) {
+export const createRecoveryMeshes = function ({mesh, quad, rgb}) {
   const truck = [], wheelNet = [], brakeLights = [], crew = [], crew2 = [], driverSuit = [], driverHelmet = [], lamp = [], beam = [], reverseLights = [], ramp = [], hook = [];
   const navy = rgb('#174092'), lime = rgb('#d7f740'), metal = rgb('#778893');
   const dark = rgb('#242d37'), rubber = rgb('#141a20'), highVis = rgb('#f79325'), highVisAlt = rgb('#d9ef3d');

@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
+const modules=require('./support/modules.cjs');
 const physicsContext = {window:{}};
-vm.runInNewContext(fs.readFileSync('rally-physics.js','utf8'),physicsContext);
+Object.assign(physicsContext.window,modules('rally-physics.js'));
 const P = physicsContext.window.timberlinePhysics;
 function step(car, seconds, keys, surface = 'snow') {
   for(let i=0;i<Math.round(seconds/P.STEP);i++) P.step(car,keys,surface,P.STEP);
@@ -39,7 +39,7 @@ assert.deepEqual([9,30,60,90,120,600].map(v=>P.damageForImpact(v)),[0,5,12,18,20
 assert.ok(P.damageForImpact(47)<P.damageForImpact(85));
 
 const Ebox={window:{}};
-vm.createContext(Ebox);for(const f of ['rally-damage.js','rally-effects.js'])vm.runInContext(fs.readFileSync(f,'utf8'),Ebox);
+for(const f of ['rally-damage.js','rally-effects.js'])Object.assign(Ebox.window,modules(f));
 const particles=Ebox.window.createTimberlineEffects(n=>((Math.sin(n)*1000)%1+1)%1);
 const slipCar={speed:100,throttle:1,brake:.65,slip:.26,recoveryStamp:0,distance:0,surface:'snow'};
 function renderEffects(time){
@@ -63,7 +63,7 @@ assert.equal(renderEffects(15000).tracks.length,0,'snow eventually covers old ma
 console.log('PASS: physics, drifting, surfaces, damage, snow spray; tire ribbons follow wheel coordinates, do not bridge resets, and expire.');
 
 const meshContext={window:{}};
-vm.runInNewContext(fs.readFileSync('rally-cars.js','utf8'),meshContext);
+Object.assign(meshContext.window,modules('rally-cars.js'));
 for(const faces of meshContext.window.createRallyFleet(true)){
   assert.ok(faces.filter(f=>!f.wheelPart).every(f=>f.wheelPivot===null));
   const wheels=new Set(faces.filter(f=>f.wheelPart).map(f=>f.wheelPivot));
@@ -81,8 +81,8 @@ function steer(sensitivity){
 assert(steer(.5)<steer(1)&&steer(1)<steer(1.5));
 assert(P.rpm({speed:32,gear:1})>P.rpm({speed:32,gear:2}));
 
-vm.runInNewContext(fs.readFileSync('rally-garage.js','utf8'),physicsContext);
-vm.runInNewContext(fs.readFileSync('rally-cars.js','utf8'),physicsContext);
+Object.assign(physicsContext.window,modules('rally-garage.js'));
+Object.assign(physicsContext.window,modules('rally-cars.js'));
 const garage=physicsContext.window.rallyGarage;
 const defaultBuild=garage.defaults(0);
 const modelSignature=(index,build)=>JSON.stringify(physicsContext.window.createRallyFleet(true,{index,build})[0]);
@@ -104,7 +104,7 @@ assert(measureTire(2,'ice').grip<measureTire(0,'ice').grip);
 assert.equal(garage.validate({version:1,selected:999,builds:[{paint:'<bad>',number:'abcd',roof:77}]}).builds[0].roof,0);
 console.log('PASS unique vehicles and cosmetic meshes, tire trade-offs, and garage save validation');
 
-vm.runInNewContext(fs.readFileSync('rally-tracks.js','utf8'),physicsContext);
+Object.assign(physicsContext.window,modules('rally-tracks.js'));
 const tracks=physicsContext.window.rallyTracks;
 assert.equal(new Set(tracks.courses.map(c=>c.mapPath)).size,5);
 for(const course of tracks.courses){
@@ -136,7 +136,7 @@ assert(later.snow>early.snow&&later.grip<early.grip);
 assert(Math.abs(tracks.conditions(5,21999).fog-tracks.conditions(5,22001).fog)<.00001);
 console.log('PASS unique closed courses, surface differences for all cars, weather-dependent braking and continuous weather transitions');
 
-vm.runInNewContext(fs.readFileSync('rally-competition.js','utf8'),physicsContext);
+Object.assign(physicsContext.window,modules('rally-competition.js'));
 const competition=physicsContext.window.rallyCompetition;
 const launch=(assist,gear)=>{
   const car={...P.makeMotion(),manualGear:gear};

@@ -6,7 +6,7 @@
 // points: single recorded loops that replace one generated loop: {6500:{rpm:<true rpm>,on:'file or data URL',off:...}}
 // surfaces: snow, fresh, ice, gravel, mud, wood, asphalt, squeal, brake, wind   (one looping file each)
 // shots: pop, shift, blowoff, starter, stone, thump, fence, tree, rock, vehicle, snowbank, glass, debris ... (list of files)
-window.rallySoundFiles={
+export const rallySoundFiles={
   folder:'assets/audio/',
   engines:[null,null,null,null],
   points:[null,null,null,null],

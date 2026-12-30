@@ -1,4 +1,4 @@
-window.createWinterRendering = function () {
+export const createWinterRendering = function () {
   const size = 128;
   const wrap = (value, period) => ((value % period) + period) % period;
   const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));

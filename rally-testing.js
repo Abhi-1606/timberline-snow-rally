@@ -1,4 +1,4 @@
-window.rallyTesting=(()=>{
+export const rallyTesting=(()=>{
   const create=()=>({peak:0,speed:0,stamp:0,launch:null,acceleration:null,braking:null,stop:null});
   function measure(run,car,input,meters,elapsed,dt,conditions=null){
     const note=conditions?[conditions.surface,conditions.weather,conditions.day,conditions.tire,

@@ -2,12 +2,12 @@ const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
-const vm = require('node:vm');
+const modules=require('./support/modules.cjs');
 
 function testWorkshop(){
-  const context=vm.createContext({window:{}});
+  const context={window:{}};
   for(const name of ['rally-damage','rally-garage','rally-physics','rally-career'])
-    vm.runInContext(fs.readFileSync(name+'.js','utf8'),context);
+    Object.assign(context.window,modules(name+'.js'));
   const {rallyCareer:career,rallyGarage:garage,timberlinePhysics:physics}=context.window;
   const save=career.validate(null);
   assert.deepEqual(Array.from(save.owned),[true,false,false,false]);

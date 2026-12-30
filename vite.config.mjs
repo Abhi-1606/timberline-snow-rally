@@ -1,24 +1,22 @@
 // Vite serves the game during development and builds a copy in dist/ that opens straight from disk.
-import {cpSync,readFileSync} from 'node:fs';
+// Browsers refuse ES modules from file:// addresses, so the build joins them into one plain script.
+import {cpSync} from 'node:fs';
 import {defineConfig} from 'vite';
-
-// Plain scripts listed in index.html, copied as they are until the game uses modules.
-const scripts=[...readFileSync('index.html','utf8').matchAll(/<script src="([^"]+)"><\/script>/g)].map(match=>match[1]);
 
 export default defineConfig({
   base:'./',
   publicDir:false,
-  build:{outDir:'dist',assetsDir:'build',emptyOutDir:true,modulePreload:false,target:'es2022'},
+  build:{
+    outDir:'dist',assetsDir:'build',emptyOutDir:true,modulePreload:false,target:'es2022',chunkSizeWarningLimit:1024,
+    rolldownOptions:{output:{format:'iife',inlineDynamicImports:true}}
+  },
   server:{open:false},
   test:{include:['tests/unit/**/*.test.js'],environment:'node',passWithNoTests:true},
   plugins:[{
     name:'timberline-files',
     apply:'build',
-    // Pages opened from disk cannot fetch "crossorigin" files, so the built page asks for them plainly.
-    transformIndexHtml:{order:'post',handler:html=>html.replace(/ crossorigin(?=[ >])/g,'')},
-    closeBundle(){
-      for(const file of scripts)cpSync(file,'dist/'+file);
-      cpSync('assets','dist/assets',{recursive:true});
-    }
+    // The joined script is a plain one, and pages opened from disk cannot fetch "crossorigin" files.
+    transformIndexHtml:{order:'post',handler:html=>html.replace(/<script type="module" crossorigin/g,'<script defer').replace(/ crossorigin(?=[ >])/g,'')},
+    closeBundle(){cpSync('assets','dist/assets',{recursive:true});}
   }]
 });

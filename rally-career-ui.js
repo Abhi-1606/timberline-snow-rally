@@ -1,6 +1,11 @@
-window.rallyCareerUI=(()=>{
-  const career=window.rallyCareer, garage=window.rallyGarage, tracks=window.rallyTracks;
-  const competition=window.rallyCompetition, damage=window.rallyDamage;
+import { rallyCareer } from './rally-career.js';
+import { rallyCompetition } from './rally-competition.js';
+import { rallyDamage } from './rally-damage.js';
+import { rallyGarage } from './rally-garage.js';
+import { rallyTracks } from './rally-tracks.js';
+export const rallyCareerUI=(()=>{
+  const career=rallyCareer, garage=rallyGarage, tracks=rallyTracks;
+  const competition=rallyCompetition, damage=rallyDamage;
   const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const balance=n=>n.toLocaleString()+' TC';
   const button=(id,label,style='',disabled=false)=>`<button type="button" data-go="career-${id}" class="${style}" ${disabled?'disabled':''}>${escape(label)}</button>`;

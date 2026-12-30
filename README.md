@@ -10,7 +10,9 @@ Timberline is a 3D winter rally game built from scratch in plain JavaScript and 
 
 ## Play
 
-Open `index.html` in a browser, or serve the folder with any web server. There is no build step to play.
+Serve the folder with any web server and open it, for example `python3 -m http.server 8000` and then
+http://localhost:8000. The game is plain ES modules with no build step. Browsers do not run modules from a file
+opened straight from disk, so for that use the built copy: `npm run build`, then open `dist/index.html`.
 
 For development, with Node.js 20 or later:
 

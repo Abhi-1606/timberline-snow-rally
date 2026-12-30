@@ -1,6 +1,6 @@
 // Daily challenge: one Time Trial a day with the same track, car, weather and time of day for everyone.
 // The choice comes from the date alone, so it needs no server. Best times stay on this device.
-window.rallyDaily=(()=>{
+export const rallyDaily=(()=>{
   const day=(date=new Date())=>[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
   // A small, stable hash of the date.
   function seed(id){

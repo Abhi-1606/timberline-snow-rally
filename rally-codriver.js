@@ -1,4 +1,5 @@
-window.rallyCodriver=(()=>{
+import { rallyLog } from './rally-log.js';
+export const rallyCodriver=(()=>{
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const names=['one','two','three','four','five','six'];
   const cache=new WeakMap();
@@ -63,14 +64,14 @@ window.rallyCodriver=(()=>{
     const synth=window.speechSynthesis;
     const voices=()=>{
       try{return Array.from(synth?.getVoices()??[]).filter(voice=>/^en\b/i.test(voice.lang));}
-      catch(error){window.rallyLog?.quiet('voices',error);return [];}
+      catch(error){rallyLog?.quiet('voices',error);return [];}
     };
     let current=null;
     let busy=false,watchdog;
     return {voices,busy:()=>busy,stop(){
       if(!current)return;
       current=null;busy=false;clearTimeout(watchdog);
-      try{synth.cancel();}catch(error){window.rallyLog?.quiet('speech',error);}
+      try{synth.cancel();}catch(error){rallyLog?.quiet('speech',error);}
     },say(text,volume,id){
       if(!synth||!window.SpeechSynthesisUtterance||busy)return false;
       const word=new SpeechSynthesisUtterance(text);
@@ -81,9 +82,9 @@ window.rallyCodriver=(()=>{
       watchdog=setTimeout(()=>{
         if(current!==word)return;
         done();
-        try{synth.cancel();}catch(error){window.rallyLog?.quiet('speech',error);}
+        try{synth.cancel();}catch(error){rallyLog?.quiet('speech',error);}
       },Math.max(6000,text.length*115));
-      try{synth.speak(word);return true;}catch(error){window.rallyLog?.quiet('speech',error);done();return false;}
+      try{synth.speak(word);return true;}catch(error){rallyLog?.quiet('speech',error);done();return false;}
     }};
   }
   return {survey,upcoming,lead,call,speech};

@@ -1,13 +1,12 @@
 // Sound: the generated engines and textures on their own, then the live mixer in a browser.
 const {args,launch}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
-const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const assert=require('node:assert/strict');
 
 function samples(){
-  const box={window:{},Math,Float32Array,Array,Object,Map,console};vm.runInNewContext(readFileSync('rally-engine-sound.js','utf8'),box);
+  const box={window:{},Math,Float32Array,Array,Object,Map,console};Object.assign(box.window,modules('rally-engine-sound.js'));
   const s=box.window.rallyEngineSound,R=s.RATE,TAU=Math.PI*2;
   const rms=d=>Math.sqrt(d.reduce((a,v)=>a+v*v,0)/d.length);
   // Energy of one frequency that fits the loop a whole number of times.
@@ -57,9 +56,9 @@ async function live(browser){
   const page=await browser.newPage();const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push(m.text());});
-  await page.goto('about:blank');
-  for(const path of ['assets/audio/sounds.js','assets/audio/four-cylinder-6300-on.js','rally-engine-sound.js','rally-audio.js'])await page.addScriptTag({content:readFileSync(path,'utf8')});
+  await page.goto(pathToFileURL(process.cwd()+'/tests/support/blank.html').href);
   const out=await page.evaluate(async()=>{
+    const {createRallyAudio}=await import('/rally-audio.js');
     const audio=createRallyAudio();audio.configure({master:85,engine:85,sfx:90,wind:70,ambience:85,rivals:75,interior:85,mute:false});
     audio.update({active:true,vehicle:0,rpm:3000,speed:50,gear:2,throttle:1});       // before any sound is allowed
     audio.unlock(0);
@@ -142,11 +141,15 @@ async function live(browser){
 
 // Missing or broken recordings, no worker, and no audio support at all. Each waits as long as sounds keep arriving.
 async function fallbacks(browser){
-  const run=async(setup,expectVoice=true)=>{
+  // The recordings list is replaced by the one each case needs; the bundled recording is left out.
+  const blank=pathToFileURL(process.cwd()+'/tests/support/blank.html').href;
+  const run=async(setup,files,expectVoice=true)=>{
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto('about:blank');await page.evaluate(setup);
-    for(const path of ['rally-engine-sound.js','rally-audio.js'])await page.addScriptTag({content:readFileSync(path,'utf8')});
+    await page.route('**/assets/audio/sounds.js',route=>route.fulfill({contentType:'text/javascript',body:'export const rallySoundFiles='+files+';'}));
+    await page.route('**/assets/audio/four-cylinder-6300-on.js',route=>route.fulfill({contentType:'text/javascript',body:'export {};'}));
+    await page.goto(blank);await page.evaluate(setup);
     const got=await page.evaluate(async want=>{
+      const {createRallyAudio}=await import('/rally-audio.js');
       const audio=createRallyAudio();audio.configure({master:85});audio.unlock(1);
       for(let i=0,had=-1;i<500&&(want?!audio.report.voice:i<20);i++){if(want&&audio.report.loaded.length!==had){had=audio.report.loaded.length;i=0;}audio.update({active:true,vehicle:1,rpm:4000,speed:60,gear:3,throttle:1,dt:.016,wheels:[]});await new Promise(r=>setTimeout(r,20));}
       audio.impact(1,'tree');audio.event('start');audio.silence();return audio.report.voice?.car??null;
@@ -154,9 +157,9 @@ async function fallbacks(browser){
     assert.equal(got,expectVoice?1:null);assert.deepEqual(errors,[]);await page.close();
   };
   await Promise.all([
-    run(()=>{window.rallySoundFiles={folder:'data:nothing/',points:[null,{6500:{rpm:6300,on:'gone.wav'},5000:{rpm:5000,on:'data:audio/wav;base64,AAAA'}}],engines:[null,{on:[[900,'a.ogg'],[4000,'b.ogg']]}],surfaces:{snow:'gone.ogg'},shots:{pop:['x.ogg']}};}),
-    run(()=>{delete window.rallySoundFiles;window.Worker=function(){throw new Error('no workers');};}),
-    run(()=>{delete window.AudioContext;delete window.webkitAudioContext;},false)
+    run(()=>{},JSON.stringify({folder:'data:nothing/',points:[null,{6500:{rpm:6300,on:'gone.wav'},5000:{rpm:5000,on:'data:audio/wav;base64,AAAA'}}],engines:[null,{on:[[900,'a.ogg'],[4000,'b.ogg']]}],surfaces:{snow:'gone.ogg'},shots:{pop:['x.ogg']}})),
+    run(()=>{window.Worker=function(){throw new Error('no workers');};},'undefined'),
+    run(()=>{delete window.AudioContext;delete window.webkitAudioContext;},'undefined',false)
   ]);
 }
 (async()=>{

@@ -1,4 +1,5 @@
-window.timberlinePhysics = (() => {
+import { rallyGarage } from './rally-garage.js';
+export const timberlinePhysics = (() => {
   const STEP = 1 / 120;
   const GATES_PER_LAP = 8;
   const MAX_SPEED = 235;
@@ -165,7 +166,7 @@ window.timberlinePhysics = (() => {
 
   function step(car, input, surface, dt, sensitivity=1,conditions={}) {
     const assist=conditions.assists||{};
-    const spec = car.spec || window.rallyGarage?.cars[0];
+    const spec = car.spec || rallyGarage?.cars[0];
     const tire = car.tire;
     const mass = spec?.mass ?? 1;
     const cap = spec?.cap ?? MAX_SPEED;

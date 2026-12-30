@@ -1,5 +1,5 @@
 // Build 19 geometry and light helpers shared by the scenery, forest and vehicles.
-window.timberlineGeometry=(()=>{
+export const timberlineGeometry=(()=>{
   // Smooth vertex normals for an unindexed [x,y,z,r,g,b] triangle list. Faces that meet
   // at more than `crease` degrees keep a hard edge. The flat brightness baked into each
   // face by triangle() is removed so the renderer can light the surface itself.

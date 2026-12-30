@@ -105,41 +105,13 @@
         <div><button data-key="handbrake" aria-label="Handbrake">DRIFT</button><button data-key="brake" aria-label="Brake or hold for reverse">BRAKE</button><button data-key="gas" class="gas" aria-label="Accelerate">GAS</button></div>
       </div>
     </main>
-    <script src="rally-log.js"></script>
-    <script src="rally-weather.js"></script>
-    <script src="rally-tracks.js"></script>
-    <script src="rally-competition.js"></script>
-    <script src="rally-opponents.js"></script>
-    <script src="rally-codriver.js"></script>
-    <script src="rally-garage.js"></script>
-    <script src="rally-damage.js"></script>
-    <script src="timberline-geometry.js"></script>
-    <script src="rally-cars.js"></script>
-    <script src="winter-rendering.js"></script>
-    <script src="rally-cockpit.js"></script>
-    <script src="rally-recovery.js"></script>
-    <script src="rally-winch.js"></script>
-    <script src="rally-physics.js"></script>
-    <script src="timberline-fx.js"></script>
-    <script src="timberline-terrain.js"></script>
-    <script src="timberline-forest.js"></script>
-    <script src="timberline-landscape.js"></script>
-    <script src="rally-effects.js"></script>
-    <script src="timberline-3d.js"></script>
-    <script src="assets/audio/sounds.js"></script>
-    <script src="assets/audio/four-cylinder-6300-on.js"></script>
-    <script src="rally-engine-sound.js"></script>
-    <script src="rally-audio.js"></script>
-    <script src="rally-frame.js"></script>
-    <script src="rally-career.js"></script>
-    <script src="rally-career-ui.js"></script>
-    <script src="rally-storage.js"></script>
-    <script src="rally-input.js"></script>
-    <script src="rally-academy.js"></script>
-    <script src="rally-testing.js"></script>
-    <script src="rally-replay.js"></script>
-    <script src="rally-studio.js"></script>
-    <script src="rally-daily.js"></script>
-    <script src="game.js"></script>
+    <script type="module" src="game.js"></script>
+    <script>
+      // Browsers do not run the game's modules from a file opened on disk. Say what to open instead.
+      if (location.protocol === 'file:') {
+        document.querySelector('#loading [role=status]').textContent =
+          'This copy needs a web server. Open dist/index.html after "npm run build", or run "npm run dev".';
+      }
+    </script>
   </body>
 </html>

@@ -1,4 +1,6 @@
-window.rallyCareer = (() => {
+import { rallyDamage } from './rally-damage.js';
+import { rallyGarage } from './rally-garage.js';
+export const rallyCareer = (() => {
   const tiers=['Rookie','Amateur','Professional','Elite','Rally Legend'];
   const events=[
     {name:'Rookie Rally',tier:0,tracks:[0],laps:1,opponents:2,difficulty:0,weather:[0],place:3,xp:220,tc:1600,bonus:'clean'},
@@ -62,8 +64,8 @@ window.rallyCareer = (() => {
   const tune=source=>Object.fromEntries(Object.entries(tuning).map(([key,[,lo,hi,base]])=>[key,integer(source?.[key],lo,hi,base)]));
   function validate(raw){
     const s=raw?.version===1||raw?.version===2?raw:{};
-    const garage=window.rallyGarage;
-    const damage=window.rallyDamage;
+    const garage=rallyGarage;
+    const damage=rallyDamage;
     const balances={tc:integer(s.tc,0,1e8,1500),xp:integer(s.xp,0,1e8),earnings:integer(s.earnings,0,1e8),rep:integer(s.rep,0,1e8)};
     const profile={name:string(s.profile?.name,'Rookie Driver',28),team:string(s.profile?.team,'Independent',28),
       number:integer(s.profile?.number,0,99,4)};
@@ -120,7 +122,7 @@ window.rallyCareer = (() => {
   }
   function buyCar(s,i){
     const car=cars[i];
-    if(!car||tier(s)<car.tier||s.owned[i]||!transact(s,'Vehicle · '+window.rallyGarage.cars[i].name,-car.price))return false;
+    if(!car||tier(s)<car.tier||s.owned[i]||!transact(s,'Vehicle · '+rallyGarage.cars[i].name,-car.price))return false;
     s.owned[i]=true;
     s.selected=i;
     return true;
@@ -142,7 +144,7 @@ window.rallyCareer = (() => {
     return true;
   }
   function spec(s,index=s.selected,installed=s.installed[index]){
-    const garage=window.rallyGarage;
+    const garage=rallyGarage;
     const u=garage.upgradeDefaults();
     if(installed.includes('exhaust'))u.exhaust=2;
     const base=garage.effectiveSpec(index,u), t=s.tunes[index];
@@ -235,7 +237,7 @@ window.rallyCareer = (() => {
   }
   function repair(s,group){
     const bill=repairQuote(s,group);
-    if(!bill.cost||!transact(s,'Service · '+(window.rallyDamage.labels[group]??group),-bill.cost))return false;
+    if(!bill.cost||!transact(s,'Service · '+(rallyDamage.labels[group]??group),-bill.cost))return false;
     const car=s.service.cars[s.selected];
     for(const key of bill.keys)car.condition[key]=0;
     if(bill.structure)car.health=100;

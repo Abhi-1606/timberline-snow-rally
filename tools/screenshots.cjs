@@ -1,10 +1,9 @@
 // Takes the same set of screenshots from any build, for before/after comparisons.
 // node tools/screenshots.cjs <game folder> <output folder> [name filter]
-const {chromium}=require('playwright');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {resolve,join}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {args}=require('../tests/support/browser.cjs');
+const {args,launch}=require('../tests/support/browser.cjs');
 const root=resolve(process.argv[2]??'.'),out=resolve(process.argv[3]??'shots'),filter=process.argv[4]??'';
 mkdirSync(out,{recursive:true});
 const views=[
@@ -20,7 +19,7 @@ const views=[
   ['damage-rear',{track:0,at:.07,weather:0,day:0,mode:'chase',damage:{front:.6,left:.7,right:.4,glass:.7,rear:.9,engine:.8},health:18}]
 ];
 (async()=>{
-  const browser=await chromium.launch({args});
+  const browser=await launch({args});
   try{
     const page=await browser.newPage({viewport:{width:1280,height:720}});
     page.on('pageerror',e=>console.log('page error',e.message));

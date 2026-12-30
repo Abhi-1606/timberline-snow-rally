@@ -1,10 +1,9 @@
 // Chase camera at standstill, ~100 km/h, in a corner and drifting. The same scripted drive runs on any build.
 // node tools/chase-shots.cjs <game folder> <output folder> [name filter]
-const {chromium}=require('playwright');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {resolve,join}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {args}=require('../tests/support/browser.cjs');
+const {args,launch}=require('../tests/support/browser.cjs');
 const root=resolve(process.argv[2]??'.'),out=resolve(process.argv[3]??'shots'),filter=process.argv[4]??'';
 mkdirSync(out,{recursive:true});
 const wide={width:1280,height:720},tall={width:390,height:844};
@@ -17,7 +16,7 @@ shots.push(['extra-topspeed',{track:0,at:.03,speed:215,hold:230,seconds:1}],['ex
   ['extra-portrait',{track:1,at:.06,speed:60,hold:60,seconds:1,size:tall}],['extra-night',{track:4,at:.06,speed:60,hold:60,seconds:1,day:3}],['extra-fence',{track:0,at:.06,speed:0,seconds:.6,x:-2.6,yaw:80}],
   ['extra-car1',{track:0,at:.06,speed:0,seconds:.5,car:1}],['extra-car2',{track:0,at:.06,speed:0,seconds:.5,car:2}],['extra-car3',{track:0,at:.06,speed:0,seconds:.5,car:3}]);
 (async()=>{
-  const browser=await chromium.launch({args});
+  const browser=await launch({args});
   try{
     const source=readFileSync(join(root,'game.js'),'utf8').replace('  resize(); setupSavedRace();',`
     window.chaseShot=v=>new Promise(done=>{

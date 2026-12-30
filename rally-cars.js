@@ -1,7 +1,9 @@
 // Detailed WebGL bodywork, lofted from the same section data as the original hatchbacks.
 // Every face keeps the {color, points, wheelPart, wheelPivot} layout used by damage and replay code.
 // `kind` selects the renderer's surface: paint, glass, trim, metal, rubber, lens or tail.
-window.createRallyBodywork = function ({car, paint, dark, accent, number, config, model, simple = false}) {
+import { rallyGarage } from './rally-garage.js';
+
+export const createRallyBodywork = function ({car, paint, dark, accent, number, config, model, simple = false}) {
   const {rear, nose, roof, roofBack, width, lamp, frontRoof = .47} = car;
   const wing = config?.spoiler === 1 ? 1.2 : config?.spoiler === 2 ? 1.94 : car.wing;
   const spoiler = config?.spoiler ?? 0, roofStyle = config?.roof || 0, livery = config?.livery || 0;
@@ -523,7 +525,7 @@ window.createRallyBodywork = function ({car, paint, dark, accent, number, config
 };
 
 // Vehicle catalogue and Canvas fallback sprites. Dimensions are in metres.
-window.createRallyFleet = function (asGeometry = false, selection = null, simple = false) {
+export const createRallyFleet = function (asGeometry = false, selection = null, simple = false) {
   const wedge = { rear: -2.04, nose: 2.18, roof: 1.61, roofBack: -.91, rearGlass: -1.86, width: 1.04, wing: 1.76, lamp: 'hook', badge: 'RALLY' };
   const hatch = { rear: -1.99, nose: 2.04, roof: 1.47, roofBack: -.88, rearGlass: -1.83, width: 1.04, wing: 1.65, lamp: 'bar', badge: 'RALLY' };
   const compact = { rear: -1.93, nose: 2.03, roof: 1.55, roofBack: -.54, rearGlass: -1.79, width: 1.08, wing: 1.79, lamp: 'boomerang', badge: 'RALLY' };
@@ -539,7 +541,7 @@ window.createRallyFleet = function (asGeometry = false, selection = null, simple
   const config = selection?.build;
   const model = selection?.index ?? 0;
   if (config) {
-    const spec = window.rallyGarage.cars[model];
+    const spec = rallyGarage.cars[model];
     const bodies = [
       hatch,
       {...compact,rear:-1.91,roofBack:-.69,frontRoof:.51,wing:1.52},
@@ -558,8 +560,8 @@ window.createRallyFleet = function (asGeometry = false, selection = null, simple
     const rim = ['#aab3b7','#f9f8ee','#242e36','#ddb66a'][wheelStyle];
     const tread = config?.tire===1?'#596573':config?.tire===2?'#354150':'#2b353a';
     if (asGeometry) {
-      const faces = window.createRallyBodywork({car, paint, dark, accent, number, config, model, simple});
-      const [sx,sy,sz] = config ? window.rallyGarage.cars[model].size : [1,1,1];
+      const faces = createRallyBodywork({car, paint, dark, accent, number, config, model, simple});
+      const [sx,sy,sz] = config ? rallyGarage.cars[model].size : [1,1,1];
       const pivots = new Map();
       for (const face of faces) {
         face.points = face.points.map(([x,y,z])=>[x*sx,y*sy,z*sz]);
@@ -804,7 +806,7 @@ window.createRallyFleet = function (asGeometry = false, selection = null, simple
       for(let i=0;i<5;i++)box('#34434f',0,.335+i*.05,nose+.036,.926-i*.056,.009,.004);
       box(ink,0,.659,nose+.021,.56,.083,.019);
       box(accent,0,.659,nose+.038,.101,.036,.018);
-      const [sx,sy,sz] = window.rallyGarage.cars[model].size;
+      const [sx,sy,sz] = rallyGarage.cars[model].size;
       const pivots = new Map();
       for (const shape of shapes) {
         shape.points = shape.points.map(([x,y,z])=>[x*sx,y*sy,z*sz]);

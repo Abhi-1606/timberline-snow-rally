@@ -1,11 +1,10 @@
 // Errors the game expects and recovers from (storage switched off, a refused fullscreen request, speech
 // that cannot be cancelled) are reported while developing and kept quiet for players.
-// Development means a local server, a file opened from disk with ?dev, or ?dev on any address.
-window.rallyLog=(()=>{
-  let development=false;
+// Development means the Vite development server (npm run dev), or ?dev on any address.
+export const rallyLog=(()=>{
+  let development=Boolean(import.meta.env?.DEV);
   try{
-    const {hostname,search,protocol}=location;
-    development=/(^|[?&])dev(=1|&|$)/.test(search)||protocol!=='file:'&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(hostname);
+    development||=/(^|[?&])dev(=1|&|$)/.test(location.search);
   }catch{/* No location in workers and tests. */}
   const seen=new Set();
   function quiet(where,error){

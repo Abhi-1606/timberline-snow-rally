@@ -23,12 +23,15 @@ const assert=require('node:assert/strict');
     await page.evaluate(()=>go());await page.waitForFunction(()=>now().state==='racing'&&now().cars>=3);
     const now=await page.evaluate(()=>window.now());console.log(now);
     assert.equal(now.state,'racing');assert(now.cars>=3,'rivals have sprites');
-    const looks=await page.evaluate(()=>Array.from({length:5},(_,i)=>{
+    const looks=await page.evaluate(async()=>{
+      const {createRallyFleet}=await import('/rally-cars.js'),{rallyCompetition}=await import('/rally-competition.js');
+      return Array.from({length:5},(_,i)=>{
       const sheet=createRallyFleet(false,rallyCompetition.opponentVehicle(i))[0],data=sheet.getContext('2d').getImageData(0,0,2880,200).data;
       const filled=Array(9).fill(0);let sum=0;
       for(let y=0;y<200;y++)for(let x=0;x<2880;x++){const at=(y*2880+x)*4;if(data[at+3]>128){filled[Math.floor(x/320)]++;sum+=data[at]*3+data[at+1]*5+data[at+2]*7;}}
       return {filled,sum};
-    }));
+      });
+    });
     for(const look of looks)assert(look.filled.every(n=>n>6000&&n<40000),'every angle is drawn '+look.filled);
     assert.equal(new Set(looks.map(l=>l.sum)).size,5,'rivals look different');
     assert(!(await page.evaluate(()=>words)).some(t=>/hyundai|yaris|puma|toyota|m-sport|i20/i.test(t)));

@@ -1,4 +1,5 @@
-window.createTimberlineEffects = function (hash) {
+import { rallyDamage } from './rally-damage.js';
+export const createTimberlineEffects = function (hash) {
   const limit = 1100, stride = 36, plumes = 620, ORDER = [2,3,0,1];
   const trails = Array.from({length:limit},()=>({since:-Infinity,points:new Float32Array(12),strength:.5,color:.5,pitch:.5,phase:.5}));
   const trailData = new Float32Array(limit*stride);
@@ -233,12 +234,12 @@ window.createTimberlineEffects = function (hash) {
     // A holed radiator steams white. A failing engine smokes, darker as it gets worse.
     if(motion){
       const wrecked=(player.health??100)<=0,amount=[.45,.75,1][frame.density??2];
-      const look=window.rallyDamage.appearance(player.damage);
+      const look=rallyDamage.appearance(player.damage);
       smokeCarry=fume(look.steam,wrecked?1.5:look.smoke,smokeCarry,(x,y,z)=>world(x,y,z),speed,right,forward);
       for(const rival of frame.rivals??[]){
         const {car,position:o,right:r,forward:f}=rival;
         if((car.damage?.engine??0)<.1||Math.abs(o[0]-position[0])+Math.abs(o[2]-position[2])>90)continue;
-        const seen=window.rallyDamage.appearance(car.damage);
+        const seen=rallyDamage.appearance(car.damage);
         car.fumes=fume(seen.steam,car.health<=0?1.2:seen.smoke,car.fumes??0,(x,y,z)=>[o[0]+r[0]*x+f[0]*z,o[1]+r[1]*x+f[1]*z+y,o[2]+r[2]*x+f[2]*z],Math.abs(car.speed),r,f);
       }
       function fume(steam,smoke,carry,at,pace,rx,fwd){

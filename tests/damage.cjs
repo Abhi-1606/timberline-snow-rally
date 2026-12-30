@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const box={window:{}};
 for(const source of ['rally-physics.js','rally-garage.js','rally-damage.js','rally-cars.js'])
- vm.runInNewContext(fs.readFileSync(source,'utf8'),box);
+ Object.assign(box.window,modules(source));
 const {rallyDamage:D,timberlinePhysics:P,rallyGarage:G}=box.window;
 const impacts=[
  ['front',{nx:0,nz:-1,type:'tree',offset:-1},'engine','transmission'],

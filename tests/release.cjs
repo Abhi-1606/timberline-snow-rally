@@ -4,7 +4,7 @@ const {readFileSync,createReadStream,statSync}=require('node:fs');
 const {createServer}=require('node:http');
 const {resolve,extname}=require('node:path');
 const {webkit,chromium,devices}=require('playwright');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const rootArg=process.argv.indexOf('--root');
 const root=rootArg>=0?resolve(process.argv[rootArg+1]):process.cwd();
 const variant=process.argv.includes('--webkit')?'WebKit':'Chromium';
@@ -31,7 +31,7 @@ const source=readFileSync(resolve(root,'game.js'),'utf8').replace('  resize(); s
   '    benchmark(q){',
   '      selectTrack(1);player.distance=course.length*.082;player.speed=94;const gl=sceneCanvas.getContext("webgl");',
   '      const opts={...options,...presets[q]};',
-  '      for(const item of window.WORDS)if(typeof opts["fx_"+item.id]==="boolean")item.set(opts["fx_"+item.id]);',
+  '      for(const item of FX_EFFECTS)if(typeof opts["fx_"+item.id]==="boolean")item.set(opts["fx_"+item.id]);',
   '      const pixel=new Uint8Array(4);const frame={options:opts,renderScale:1,day:trackData.daylight[1],conditions:trackData.weather[2],',
   '        player,racers,recovery:null,roadState,state:"racing",motion:false,width:960,height:560,dt:STEP,elapsed,camera:{mode:"chase",x:0,y:0}};',
   '      const render=()=>{frame.now=performance.now();scene3D.render(frame);gl.readPixels(gl.canvas.width>>1,gl.canvas.height>>1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);};',
@@ -114,7 +114,7 @@ const next=async()=>{
     await page.drawn(10);assert.equal((await settings()).time,frozen);
     await click('confirm');await click('home');
     const library=await page.evaluate(async()=>{
-      const lib=window.rallyReplay;
+      const {rallyReplay:lib}=await import('/rally-replay.js');
       let latest;
       for(let i=0;i<30&&!latest;i++){
         latest=await lib.get('latest');
@@ -179,8 +179,8 @@ const next=async()=>{
   }finally{await browser.close();}
 };
 function academyConditions(){
-  const context=vm.createContext({window:{}});
-  for(const name of ['rally-tracks','rally-academy'])vm.runInContext(readFileSync(resolve(root,name+'.js'),'utf8'),context);
+  const context={window:{}};
+  for(const name of ['rally-tracks','rally-academy'])Object.assign(context.window,modules(resolve(root,name+'.js')));
   const {rallyAcademy:academy,rallyTracks:tracks}=context.window;
   const choices=[
     [{speed:32,meters:70},{}],[{speed:0,phase:1,braked:.3},{}],[{speed:35,atExit:true},{}],

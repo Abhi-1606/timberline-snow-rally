@@ -1,13 +1,13 @@
 const {args:browserArgs,shot,launch}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const modules=require('./support/modules.cjs');
 const {pathToFileURL}=require('node:url');
 
 function weatherTest(){
-  const context=vm.createContext({window:{}});
+  const context={window:{}};
   for(const name of ['rally-weather','rally-tracks','rally-physics']){
-    vm.runInContext(fs.readFileSync(name+'.js','utf8'),context);
+    Object.assign(context.window,modules(name+'.js'));
   }
   const {rallyWeather, rallyTracks, timberlinePhysics}=context.window;
   for(const course of rallyTracks.courses){

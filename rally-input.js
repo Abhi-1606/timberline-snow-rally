@@ -1,4 +1,5 @@
-window.rallyInput = (() => {
+import { rallyLog } from './rally-log.js';
+export const rallyInput = (() => {
   const mapping={gas:7,brake:6,handbrake:0,upshift:5,downshift:4,camera:3,recover:2,pause:9};
   const labels=['A / Cross','B / Circle','X / Square','Y / Triangle','LB / L1','RB / R1',
     'LT / L2','RT / R2','View / Share','Menu / Options','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right'];
@@ -54,7 +55,7 @@ window.rallyInput = (() => {
       const actuator=pad?.vibrationActuator;
       if(!actuator?.playEffect)return;
       const magnitude=unit(strength);
-      try{actuator.playEffect('dual-rumble',{startDelay:0,duration:90+magnitude*130,weakMagnitude:magnitude*.65,strongMagnitude:magnitude})?.catch(error=>window.rallyLog?.quiet('vibration',error));}catch(error){window.rallyLog?.quiet('vibration',error);}
+      try{actuator.playEffect('dual-rumble',{startDelay:0,duration:90+magnitude*130,weakMagnitude:magnitude*.65,strongMagnitude:magnitude})?.catch(error=>rallyLog?.quiet('vibration',error));}catch(error){rallyLog?.quiet('vibration',error);}
     }
     return {poll,clear,vibrate};
   }
