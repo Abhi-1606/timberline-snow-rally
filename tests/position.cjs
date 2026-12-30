@@ -48,9 +48,10 @@ const assert=require('node:assert/strict');
           const active=racers.filter(r=>liveCar(r)).sort((a,b)=>a.distance-b.distance);
           if(active.length){
             const target=active[0].distance+course.ratio*9;
-            if(player.distance<target)player.distance=target;
+            // Stop short of a checkpoint line, then drive across it, so the checkpoint counts.
+            if(player.distance<target)player.distance=Math.max(player.distance,Math.min(target,player.nextGate*GATE_SPACING-.1));
           }
-          Object.assign(player,{x:0,yaw:0,heading:null,speed:0,slip:0});
+          Object.assign(player,{x:0,yaw:0,heading:null,speed:60,slip:0});
           const before=new Set(racers.filter(liveCar).map(r=>r.id));
           const last=active[0]?.id;
           update(STEP);
