@@ -14,6 +14,20 @@
       <canvas id="game-3d" aria-hidden="true" hidden></canvas>
       <canvas id="game" aria-label="Timberline snow rally game"></canvas>
 
+      <section id="loading" aria-labelledby="loading-title">
+        <div class="loading-panel">
+          <small>Timberline</small>
+          <h2 id="loading-title">Snow Rally</h2>
+          <ol>
+            <li data-stage="terrain">Terrain<i></i></li>
+            <li data-stage="forest">Forest<i></i></li>
+            <li data-stage="models">Models<i></i></li>
+            <li data-stage="sounds">Sounds<i></i></li>
+          </ol>
+          <progress max="100" value="0" aria-label="Loading"></progress>
+          <p role="status">Loading</p>
+        </div>
+      </section>
       <section id="studio" aria-label="Replay and photo controls" hidden></section>
       <section id="start-screen" class="screen active"></section>
       <output id="fps" hidden></output>
@@ -91,6 +105,7 @@
         <div><button data-key="handbrake" aria-label="Handbrake">DRIFT</button><button data-key="brake" aria-label="Brake or hold for reverse">BRAKE</button><button data-key="gas" class="gas" aria-label="Accelerate">GAS</button></div>
       </div>
     </main>
+    <script src="rally-log.js"></script>
     <script src="rally-weather.js"></script>
     <script src="rally-tracks.js"></script>
     <script src="rally-competition.js"></script>

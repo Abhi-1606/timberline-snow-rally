@@ -63,14 +63,14 @@ window.rallyCodriver=(()=>{
     const synth=window.speechSynthesis;
     const voices=()=>{
       try{return Array.from(synth?.getVoices()??[]).filter(voice=>/^en\b/i.test(voice.lang));}
-      catch{return [];}
+      catch(error){window.rallyLog?.quiet('voices',error);return [];}
     };
     let current=null;
     let busy=false,watchdog;
     return {voices,busy:()=>busy,stop(){
       if(!current)return;
       current=null;busy=false;clearTimeout(watchdog);
-      try{synth.cancel();}catch{}
+      try{synth.cancel();}catch(error){window.rallyLog?.quiet('speech',error);}
     },say(text,volume,id){
       if(!synth||!window.SpeechSynthesisUtterance||busy)return false;
       const word=new SpeechSynthesisUtterance(text);
@@ -81,9 +81,9 @@ window.rallyCodriver=(()=>{
       watchdog=setTimeout(()=>{
         if(current!==word)return;
         done();
-        try{synth.cancel();}catch{}
+        try{synth.cancel();}catch(error){window.rallyLog?.quiet('speech',error);}
       },Math.max(6000,text.length*115));
-      try{synth.speak(word);return true;}catch{done();return false;}
+      try{synth.speak(word);return true;}catch(error){window.rallyLog?.quiet('speech',error);done();return false;}
     }};
   }
   return {survey,upcoming,lead,call,speech};

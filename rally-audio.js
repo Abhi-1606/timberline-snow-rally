@@ -16,11 +16,13 @@ window.createRallyAudio=function(){
     buffers.set(key,{buffer,...extra});
   };
   let render=null;
+  const early=new Map();
   function request(key,task){
     if(wanted.has(key))return;
     wanted.add(key);
     render??=synth.renderer((finished,result)=>{
-      if(!context||buffers.get(finished.key)?.recorded)return;
+      if(!context){early.set(finished.key,result);return;}
+      if(buffers.get(finished.key)?.recorded)return;
       store(finished.key,result.samples,{rpm:result.rpm});
     });
     render({...task,key});
@@ -212,11 +214,22 @@ window.createRallyAudio=function(){
       if(!Audio)return;
       try{context=new Audio();}catch(error){console.warn('Timberline: audio is unavailable.',error?.message);return;}
       build();loadFiles();
+      for(const [key,result] of early)if(!buffers.has(key))store(key,result.samples,{rpm:result.rpm});
+      early.clear();
     }
     request('shot/starter/0',{kind:'shot',name:'starter',take:0});
     prepareEngine(car);prepareWorld();
-    if(context.state!=='running'&&context.state!=='closed')context.resume().catch(()=>{});
+    if(context.state!=='running'&&context.state!=='closed')context.resume().catch(error=>window.rallyLog?.quiet('audio resume',error));
   }
+  // While the game loads: make the generated sounds a first race needs. Nothing is played or decoded yet.
+  function preload(car=0){
+    request('shot/starter/0',{kind:'shot',name:'starter',take:0});
+    for(const rpm of synth.RPMS)for(const load of [1,0])request(engineKey(car,rpm,load),{kind:'engine',car,rpm,load});
+    prepareWorld();
+  }
+  const progress=()=>({done:early.size+buffers.size,total:wanted.size,engine:synth.RPMS.every(rpm=>[1,0].every(load=>{
+    const key=engineKey(voiceCar,rpm,load);return early.has(key)||buffers.has(key);}))});
+  let voiceCar=0;
   function silence(){
     resetState();
     if(!context)return;
@@ -453,7 +466,7 @@ window.createRallyAudio=function(){
     if(hard>.42)play('debris',(hard*.75)*near,{delay:.16+Math.random()*.14,rate:.85+Math.random()*.3,pan:pan+Math.random()*.6-.3});
     if(hard>.30&&(type==='fence'||type==='vehicle'))play('scrape',(hard*.5)*near,{delay:.05,pan});
   }
-  return {configure,unlock,setMuted,update,beep,impact,event,mechanical,silence,
+  return {configure,unlock,preload(car){voiceCar=car;preload(car);},get progress(){return progress();},setMuted,update,beep,impact,event,mechanical,silence,
     get flame(){return flame;},
     // Read by the tests: what is loaded and what is playing.
     get report(){return {context,running,revs,boost,popsLeft,voice:voice&&{car:voice.car},rivals:rivalVoices.size,loaded:[...buffers.keys()],

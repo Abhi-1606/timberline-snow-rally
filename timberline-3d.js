@@ -11,6 +11,7 @@ window.createTimberline3D = function(canvas,course){
   });
   return {
     loadCourse(next){course=next;engine?.loadCourse(next);},
+    prepare:()=>engine?.prepare()??[],
     render:frame=>engine?.render(frame)??false,
     get ready(){return Boolean(engine);},
     get photoDepth(){return Boolean(engine?.photoDepth);},
@@ -1239,7 +1240,8 @@ function createTimberlineRenderer(canvas,course){
       return boundMesh(part,net);
     });
   }
-  function loadCourse(nextCourse){
+  // A course is built in stages, so the loading screen can show progress between them.
+  function* courseSteps(nextCourse){
     if(landscape){
       for(const net of [landscape.frozenWater,landscape.banner,landscape.testMarkers,...landscape.figures(),
         ...terrainMeshes.map(c=>c.net),...roadMeshes.map(c=>c.net),...landscape.chunks.map(c=>c.net)])release(net);
@@ -1248,18 +1250,43 @@ function createTimberlineRenderer(canvas,course){
     ({rows,length:trackLength,ratio:unitsPerMeter}=course);
     rowCount=rows.length;
     buildRoad();
+    yield 'terrain';
     const terrain=window.buildTimberlineTerrain({course,rows,noise:fxHelper.noise,fbm:fxHelper.fbm,hash});
     terrainMeshes=terrain.tiles.map(({data,normals})=>{
       const net=mesh(data);net.normalBuffer=upload3(normals);
       return boundMesh(data,net);
     });
+    yield 'terrain';
     landscape=window.buildTimberlineLandscape({mesh:smoothMesh,triangle,quad,rgb,hash,surface,track,rows,course,
       heightAt:roadHeight,fieldGround:terrain.ground,wooded:terrain.wooded,length:trackLength,unitsPerMeter,fieldFence:window.timberlinePhysics.FIELD_FENCE,
       gates:window.timberlinePhysics.GATES_PER_LAP,boundMesh});
+    yield 'forest';
     forest.plant(landscape.trees);
     eye=null;viewAim=null;
   }
 
+  let loading=null;
+  function loadCourse(nextCourse){
+    // A course chosen while the first one is still loading simply takes its place.
+    if(loading){loading=courseSteps(nextCourse);return;}
+    for(const _ of courseSteps(nextCourse));
+  }
+  function finish(){
+    if(!loading)return;
+    const rest=loading;loading=null;
+    for(const _ of rest);
+    while(lod.length<vehicles.length)lod.push(carMesh(window.createRallyFleet(true,vehicles[lod.length],true)[0]));
+  }
+  // Steps the first load one stage at a time and tells how far it has got.
+  function* prepare(){
+    const stages=[];
+    for(const stage of loading??[]){stages.push(stage);yield {stage,share:Math.min(.7,stages.length*.16)};}
+    loading=null;
+    while(lod.length<vehicles.length){
+      lod.push(unpooled(()=>carMesh(window.createRallyFleet(true,vehicles[lod.length],true)[0])));
+      yield {stage:'models',share:.7+.3*lod.length/vehicles.length};
+    }
+  }
   const forest=window.createTimberlineForest({gl,instancing,hash,anisotropy:anisoExt});
   resume();
   const vehicleSurfaces={glass:1,rubber:2,metal:3,brake:3,paint:4,lens:5,trim:6,tail:7};
@@ -1325,7 +1352,8 @@ function createTimberlineRenderer(canvas,course){
     }
     return {body:carMesh(body),frontBumper:carMesh(front),rearBumper:carMesh(rear),ends:[high,low],tall};
   }
-  const lod=vehicles.map(vehicle=>carMesh(window.createRallyFleet(true,vehicle,true)[0]));
+  // Simple models for distant cars and shadows; built while the game loads.
+  const lod=[];
   let playerMesh, previousVehicle;
   const wheelSpin=[0,0,0,0];
   let wheelRun = null;
@@ -2873,9 +2901,9 @@ function createTimberlineRenderer(canvas,course){
     return true;
   }
 
-  loadCourse(course);
-  return {
-    render,loadCourse,
+  loading=courseSteps(course);
+  const api={
+    render,loadCourse,prepare,
     get photoDepth(){return Boolean(photoDepthSupport);},
     get software(){return softwareRenderer;},
     draws:()=>drawn,
@@ -2895,4 +2923,8 @@ function createTimberlineRenderer(canvas,course){
     eyeState:()=>eye&&viewAim?{eye:[...eye],aim:[...viewAim],fov:cameraFov,ground:snowHeight(eye,previousDistance),reach:chaseReach}:null,
     solidNear:point=>landscape.nearby(point[0],point[2])
   };
+  // Anything that needs the world finishes loading it first.
+  for(const [name,{value}] of Object.entries(Object.getOwnPropertyDescriptors(api)))
+    if(typeof value==='function'&&!['loadCourse','prepare','draws'].includes(name))api[name]=(...input)=>{finish();return value(...input);};
+  return api;
 };

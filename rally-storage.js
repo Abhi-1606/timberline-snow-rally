@@ -13,11 +13,11 @@ window.rallyStorage=(()=>{
   };
   function create(storage){
     let careerStatus='', storageStatus=storage?'':'Browser storage is unavailable. Progress cannot be saved in this session.';
-    const raw=name=>{try{return storage.getItem(prefix+name);}catch{return null;}};
+    const raw=name=>{try{return storage.getItem(prefix+name);}catch(error){window.rallyLog?.quiet('storage read',error);return null;}};
     function decode(name,value){
       if(value===null)return null;
       if(name==='camera')return value;
-      try{return JSON.parse(value);}catch{return null;}
+      try{return JSON.parse(value);}catch(error){window.rallyLog?.quiet('saved '+name,error);return null;}
     }
     function read(name,fallback){
       const value=raw(name),data=decode(name,value);
@@ -45,7 +45,7 @@ window.rallyStorage=(()=>{
         storage.setItem(prefix+name,next);
         storageStatus='';
         return true;
-      }catch{storageStatus='Browser storage could not save the latest changes. Existing saved progress was preserved.';return false;}
+      }catch(error){window.rallyLog?.quiet('storage write',error);storageStatus='Browser storage could not save the latest changes. Existing saved progress was preserved.';return false;}
     }
     function backup(){
       const data={};
@@ -74,9 +74,10 @@ window.rallyStorage=(()=>{
       const written=[];
       try{
         for(const change of changes){storage.setItem(prefix+change.key,change.next);written.push(change);}
-      }catch{
+      }catch(error){
+        window.rallyLog?.quiet('backup import',error);
         for(const {key,previous} of written.reverse()){
-          try{if(previous===null)storage.removeItem(prefix+key);else storage.setItem(prefix+key,previous);}catch{}
+          try{if(previous===null)storage.removeItem(prefix+key);else storage.setItem(prefix+key,previous);}catch(undo){window.rallyLog?.quiet('backup undo',undo);}
         }
         throw new Error('There is insufficient storage for this backup.');
       }

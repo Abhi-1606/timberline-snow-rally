@@ -67,7 +67,7 @@
   try {
     const preferred = window.localStorage.getItem(cameraStorageKey);
     if (viewModes.includes(preferred)) camera.mode = preferred;
-  } catch { /* Storage can be disabled in embedded browsers. */ }
+  } catch (error) { window.rallyLog.quiet('camera preference',error); }
   let renderedView = 'chase', cameraNoticeUntil = 0, cameraHelpUntil = 0;
   let canvasCamera = {horizon:.46,width:.58,reach:950,carY:.84,scale:1,hood:0};
   const cameraButton = $('#camera-btn');
@@ -111,7 +111,7 @@
   const arrows={arrowup:'gas',arrowdown:'brake',arrowleft:'left',arrowright:'right'};
   const allowed=k=>typeof k==='string' && /^(?:[a-z0-9 ]|escape)$/.test(k);
   const keyName=k=>k===' '?'Space':k==='escape'?'Esc':k.toUpperCase();
-  const storage=window.rallyStorage.create((()=>{try{return window.localStorage;}catch{return null;}})());
+  const storage=window.rallyStorage.create((()=>{try{return window.localStorage;}catch(error){window.rallyLog.quiet('storage',error);return null;}})());
   const {read,save}=storage;
   let padBindings=inputRules.validate(read('pad',null));
   let academyProgress=academyRules.progress(read('academy',null)), academyRun=null, academyComplete=false;
@@ -320,6 +320,7 @@
     recorder=null;recordCars=[];
     if(take){
       latestReplay=take;
+      // The previous write reported its own failure below; the chain only waits for it.
       latestWrite=latestWrite.catch(()=>{}).then(()=>replaySystem.put(take,false)).catch(error=>{
         libraryMessage=error.message+' The latest replay remains available in memory.';
       });
@@ -607,6 +608,8 @@
   const build = () => garageSave.builds[garageSave.selected];
   const upgrade = () => garageSave.upgrades[garageSave.selected];
   const chosen = () => garage.effectiveSpec(garageSave.selected, upgrade());
+  // Text that comes from saves, backups or replays is escaped before it becomes part of a page.
+  const text=window.rallyReplay.escape;
   function vehicleLabel(index,number){
     const model = garage.cars[index] || garage.cars[0];
     return model.name+' #'+(garage.number(number)?number:model.number);
@@ -806,7 +809,7 @@
       if(!group.length)return '';
       const laps=group.flatMap(r=>r.times);
       return '<h3>'+item.name+'</h3>'+(laps.length?`<p>Best lap · ${formatTime(Math.min(...laps))}</p>`:'')+
-        group.map(r=>`<div class="record"><strong>${formatTime(r.time)} · ${r.mode==='trial'?'Time Trial':'P'+r.place+'/'+r.field} · ${r.status??'Finished'} · ${r.times.length} recorded laps</strong>
+        group.map(r=>`<div class="record"><strong>${formatTime(r.time)} · ${r.mode==='trial'?'Time Trial':'P'+r.place+'/'+r.field} · ${text(r.status??'Finished')} · ${r.times.length} recorded laps</strong>
           <span>${vehicleLabel(r.vehicle,r.number)} · ${r.physics===PHYSICS_VERSION?'Build 13 race rules':
             'Legacy · '+(r.physics?'Build '+String(r.physics).padStart(2,'0'):r.track?'Build 06':'Build 04–05')} · ${damageModel.modes[r.damageMode]??'Damage unrecorded'}</span>
           <small>${gearLabel(r)} · ${weatherLabels[r.weather]??'Weather unrecorded'} · ${competition.levels[r.difficulty]?.name??'Difficulty unrecorded'} · ${competition.assistLabel(r.assists)}</small>
@@ -1113,7 +1116,7 @@
     document.documentElement.dataset.motion=reducedMotion()?'off':'on';
     ui.mobile.classList.toggle('wheel-mode',options.touchWheel);
     save('options',options);save('keys',binds);
-    try{localStorage.setItem(cameraStorageKey,camera.mode);}catch{}
+    try{localStorage.setItem(cameraStorageKey,camera.mode);}catch(error){window.rallyLog.quiet('camera preference',error);}
     syncCameraControls();
   }
   function backScreen(){
@@ -1247,7 +1250,7 @@
     }
     if(id==='fullscreen'){
       try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
-      catch{if($('#message'))$('#message').textContent='Fullscreen unavailable in this browser view.';}
+      catch(error){window.rallyLog.quiet('fullscreen',error);if($('#message'))$('#message').textContent='Fullscreen unavailable in this browser view.';}
       return;
     }
     if(id.startsWith('tab-')&&settingTabs.includes(id.slice(4)))return show('settings',id);
@@ -1445,7 +1448,7 @@
     camera.mode = supported[(supported.indexOf(current) + 1) % supported.length];
     camera.recoveryView = player.crashed;
     resetLook();
-    try { window.localStorage.setItem(cameraStorageKey,camera.mode); } catch { /* Optional preference. */ }
+    try { window.localStorage.setItem(cameraStorageKey,camera.mode); } catch (error) { window.rallyLog.quiet('camera preference',error); }
     cameraNotice.textContent = viewNames[camera.mode];
     cameraNoticeUntil = performance.now()+1750;
     cameraNotice.hidden = false;
@@ -3347,13 +3350,13 @@
       const name=key=>inputRules.labels[padBindings[key]];
       if(academyRun?.index===5)return name('downshift')+' / '+name('upshift')+' · Shift';
       if(academyRun?.index===6)return name('recover')+' · Reset';
-      return 'Left stick · Steer   '+name('brake')+' / '+name('gas')+' · Brake / Gas';
+      return 'Left stick · Steer · '+name('brake')+' / '+name('gas')+' · Brake / Gas';
     }
     if(inputDevice==='touch')return academyRun?.index===5?'Use Gear − / Gear +':academyRun?.index===6?'Tap Reset':
       options.touchWheel?'Slide the wheel to steer':'Use the steering and pedal buttons';
     if(academyRun?.index===5)return keyName(binds.downshift)+' / '+keyName(binds.upshift)+' · Shift';
     if(academyRun?.index===6)return keyName(binds.recover)+' · Reset';
-    return keyName(binds.handbrake)+' · Handbrake   '+keyName(binds.recover)+' · Reset';
+    return keyName(binds.handbrake)+' · Handbrake · '+keyName(binds.recover)+' · Reset';
   }
   function deviceHints(){
     setText($('#drive-hint'),deviceHint());
@@ -3386,7 +3389,7 @@
   function pollController(){
     if(!focused||document.hidden||!navigator.getGamepads)return;
     let pads;
-    try{pads=navigator.getGamepads();}catch{return;}
+    try{pads=navigator.getGamepads();}catch(error){window.rallyLog.quiet('controllers',error);return;}
     const frame=controller.poll(pads,{bindings:padBindings,dead:options.padDead/100,sensitivity:options.padSteer/100});
     if(frame.disconnected){
       clearInputs();if(inputDevice==='controller')useInput('keyboard');
@@ -3471,7 +3474,7 @@
       if (state !== 'racing' && state !== 'countdown') return;
       e.preventDefault();
       useInput('touch');
-      if(btn.hasPointerCapture(e.pointerId)===false)try{btn.setPointerCapture(e.pointerId);}catch{}
+      if(btn.hasPointerCapture(e.pointerId)===false)try{btn.setPointerCapture(e.pointerId);}catch(error){window.rallyLog.quiet('touch button',error);}
       touchButtons.set(e.pointerId,name);
       syncInputs();
     });
@@ -3487,7 +3490,7 @@
     if(screen||wheelInput)return;
     e.preventDefault();useInput('touch');
     wheelInput={id:e.pointerId,start:e.clientX,steer:0};
-    try{wheel.setPointerCapture(e.pointerId);}catch{}
+    try{wheel.setPointerCapture(e.pointerId);}catch(error){window.rallyLog.quiet('touch wheel',error);}
   });
   wheel.addEventListener('pointermove',e=>{
     if(wheelInput?.id!==e.pointerId)return;
@@ -3547,7 +3550,45 @@
   sceneCanvas.addEventListener('webglcontextlost',refreshContext);
   sceneCanvas.addEventListener('webglcontextrestored',refreshContext);
   reduceMotion.addEventListener?.('change',()=>{document.documentElement.dataset.motion=reducedMotion()?'off':'on';overlayReady=false;});
-  resize(); setupSavedRace(); syncEnvironment(); resetRace(); apply();show("home");
-  // Marks the first drawn frame, so tests and tools know the menu is ready to use.
-  requestAnimationFrame(now=>{loop(now);document.documentElement.dataset.ready='yes';});
+  // The world and the first engine are built in stages behind the loading screen.
+  async function startUp(){
+    const box=$('#loading'),bar=box.querySelector('progress'),note=box.querySelector('[role=status]');
+    const rows=Object.fromEntries([...box.querySelectorAll('[data-stage]')].map(row=>[row.dataset.stage,row]));
+    const order=Object.keys(rows),said={terrain:'Shaping the terrain',forest:'Planting the forest',models:'Building the cars',sounds:'Tuning the engines'};
+    const parts={terrain:0,forest:0,models:0,sounds:0};
+    const report=(stage,share)=>{
+      parts[stage]=Math.max(parts[stage],competition.clamp(share,0,1));
+      const at=order.indexOf(stage);
+      order.forEach((name,i)=>{
+        if(i<at)parts[name]=1;
+        rows[name].dataset.state=i<at||parts[name]>=1?'done':i===at?'active':'';
+        rows[name].style.setProperty('--done',parts[name]);
+      });
+      bar.value=Math.round(order.reduce((sum,name)=>sum+parts[name],0)/order.length*100);
+      setText(note,said[stage]);
+    };
+    // A frame lets the page draw. Hidden tabs draw no frames, so a short timer stands in.
+    const breathe=()=>new Promise(done=>{const timer=setTimeout(done,60);requestAnimationFrame(()=>{clearTimeout(timer);done();});});
+    audio.preload(player?.vehicle?.index??0);
+    report('terrain',0);await breathe();
+    // The terrain comes in two steps (road, then ground); the forest in one.
+    const steps={terrain:2,forest:1},count={terrain:0,forest:0};
+    for(const {stage,share} of scene3D?.prepare()??[]){
+      if(stage==='models')report('models',(share-.7)/.3);
+      else report(stage,++count[stage]/(steps[stage]+1));
+      await breathe();
+    }
+    report('models',1);
+    // The chosen car's engine is worth waiting for; the remaining sounds keep coming during the menu.
+    const since=performance.now();
+    for(let sound=audio.progress;!sound.engine&&performance.now()-since<8000;sound=audio.progress){
+      report('sounds',sound.done/Math.max(1,sound.total));await breathe();
+    }
+    report('sounds',1);
+    syncEnvironment(); resetRace(); apply();show("home");
+    box.hidden=true;
+    // Marks the first drawn frame, so tests and tools know the menu is ready to use.
+    requestAnimationFrame(now=>{loop(now);document.documentElement.dataset.ready='yes';});
+  }
+  resize(); setupSavedRace(); startUp();
 })();

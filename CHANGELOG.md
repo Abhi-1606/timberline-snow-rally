@@ -16,6 +16,8 @@
 - **Three racing views.** Chase, Hood and Cockpit. Saved views that no longer exist become Chase. The hood camera sits higher and further forward.
 - **Looking around.** The mouse, a drag or the right stick turns the hood view by 10 degrees and the cockpit view by 90, then it returns to the road. "Return to centre speed" sets how fast.
 - **Replay cameras.** Close Chase is gone because it was Chase moved one metre. Low angle now sits low behind the wheel, Free stays with the car and Trackside zooms in on distant cars.
+- **Loading screen.** The game shows its progress through terrain, forest, models and sounds. The chosen car's engine is ready before the menu opens.
+- **Small fixes.** The driving hint reads "Space · Handbrake · R · Reset" again. Text from saves, backups and replays is always shown as text. Errors the game recovers from are reported when you develop locally (or add ?dev to the address) and stay quiet for players.
 - **Engine sound.** Each car has its own engine, built from cylinder pulses, exhaust pipe and silencer, at six engine speeds on and off the throttle. Alpine Works includes one real recording near the top of its range. The revs react to wheelspin, gear changes, the rev limiter and the pedal on the start grid.
 - **Turbo and exhaust.** Cars spool, blow off and crackle when you lift. Pops light small flames at the exhaust.
 - **Road and cabin.** Each wheel plays its own surface. Stones, suspension, brakes, squeal, handbrake, wind and impacts have their own sounds. Hood and exterior views sound open; the cockpit is muffled, with gearbox whine and rattles.

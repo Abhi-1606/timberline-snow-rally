@@ -224,7 +224,8 @@ async function browser(){
     assert.equal(download.suggestedFilename(),'timberline-save.json');
     const file=await download.path();
     await p.locator('#save-import').setInputFiles(file);
-    await click('apply-import');await p.waitForLoadState('domcontentloaded');
+    // The game reloads itself after an import; the menu follows the loading screen.
+    await click('apply-import');await p.waitForFunction(()=>document.documentElement.dataset.ready==='yes'&&document.querySelector('[data-go=career]'));
     assert(await p.locator('[data-go=career]').isVisible());
     const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('timberline.career')));
     assert.equal(saved.profile.name,'Build Nine Driver');assert.equal(saved.xp,970);

@@ -54,7 +54,7 @@ window.rallyInput = (() => {
       const actuator=pad?.vibrationActuator;
       if(!actuator?.playEffect)return;
       const magnitude=unit(strength);
-      try{actuator.playEffect('dual-rumble',{startDelay:0,duration:90+magnitude*130,weakMagnitude:magnitude*.65,strongMagnitude:magnitude})?.catch(()=>{});}catch{}
+      try{actuator.playEffect('dual-rumble',{startDelay:0,duration:90+magnitude*130,weakMagnitude:magnitude*.65,strongMagnitude:magnitude})?.catch(error=>window.rallyLog?.quiet('vibration',error));}catch(error){window.rallyLog?.quiet('vibration',error);}
     }
     return {poll,clear,vibrate};
   }

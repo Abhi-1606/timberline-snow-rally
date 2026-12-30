@@ -666,3 +666,19 @@ h2,h3{letter-spacing:0}
 .studio-toolbar :is(button,select),.replay-entry button,.result-replay button{min-height:36px}
 .studio-toolbar header span{color:#d3e6ec}
 @media(max-width:580px){.studio-toolbar :is(button,select){min-height:36px}.replay-markers button{min-height:0}}
+
+/* Loading screen: shown by the page itself, so it is up before any script has run. */
+#loading{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:6vh 7vw;
+  background:radial-gradient(120% 90% at 30% 20%,#123040 0,#071520 55%,#03090f 100%)}
+#loading[hidden]{display:none}
+.loading-panel{width:min(440px,100%)}
+.loading-panel h2{font-size:clamp(48px,9vw,96px);margin:4px 0 26px}
+.loading-panel ol{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:12px}
+.loading-panel li{display:grid;grid-template-columns:7.5em 1fr;align-items:center;gap:14px;font:750 13px/1 Inter;letter-spacing:.14em;text-transform:uppercase;color:#9fb3bf}
+.loading-panel li i{height:4px;background:#ffffff1c;position:relative;overflow:hidden}
+.loading-panel li i::after{content:"";position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--done,0));background:var(--lime);transition:transform .2s ease-out}
+.loading-panel li[data-state=active]{color:#f4f8fa}
+.loading-panel li[data-state=done]{color:var(--lime)}
+.loading-panel progress{position:absolute;width:1px;height:1px;opacity:0}
+.loading-panel p{margin:0;font:500 15px/1.4 Inter;color:#c9d7de;min-height:1.4em}
+@media (max-height:480px){.loading-panel h2{margin-bottom:12px}.loading-panel ol{gap:8px;margin-bottom:12px}}

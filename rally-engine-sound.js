@@ -293,7 +293,7 @@ window.rallyEngineSound=(()=>{
       worker=new Worker(url);
       worker.onmessage=({data})=>{const job=waiting.get(data.id);waiting.delete(data.id);if(job)done(job,data.out);};
       worker.onerror=event=>{event.preventDefault?.();worker=null;for(const job of waiting.values())local(job);waiting.clear();};
-    }catch{worker=null;}
+    }catch(error){window.rallyLog?.quiet('sound worker',error);worker=null;}
     return job=>{if(!worker)return local(job);waiting.set(++id,job);worker.postMessage({id,job});};
   }
   return {...synth,renderer};
