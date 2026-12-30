@@ -25,7 +25,7 @@ const source=readFileSync(resolve(root,'game.js'),'utf8').replace('  resize(); s
   '    forward(sec){keys.gas=true;for(let i=0;i<Math.round(sec/STEP);i++)update(STEP);keys.gas=false;updateHUD();},',
   '    tick(sec){for(let i=0;i<Math.round(sec/STEP);i++)update(STEP);updateHUD();},',
   '    startTow(){Object.assign(player,{health:39,speed:0,distance:480,x:0,yaw:0});requestTow();},',
-  '    startInvalid(){player.distance=GATE_SPACING+25;routeViolation=true;this.tick(.08);return {gate:nextGate,canReset:canRequestTow()};},',
+  '    startInvalid(){player.distance=GATE_SPACING+25;routeViolation=true;this.tick(.08);return {gate:player.nextGate,canReset:canRequestTow()};},',
   '    stage(name){document.hasFocus();if(name==="blur")leaveFocus();},',
   '    startStudio(){openReplay(latestReplay);},',
   '    benchmark(q){',

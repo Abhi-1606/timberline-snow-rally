@@ -23,7 +23,7 @@ try {
  await page.route('**/timberline-3d.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('timberline-3d.js','utf8').replace('    playerMesh={', "    for(const [net,name] of [[brakeLights,'brake'],[reverseLights,'reverse']])(net.normalBuffer??net.buffer).name=name;playerMesh={")}));
  const test=`
  window.qa={
- get info(){return {state,screen,options,sceneActive,camera,turns:course.turns,binds,elapsed,penalty,lapTimes,records,rank:player.rank,health:player.health,distance:player.distance,x:player.x,yaw:player.yaw,field:racers.length+1,nextGate}},
+ get info(){return {state,screen,options,sceneActive,camera,turns:course.turns,binds,elapsed,penalty,lapTimes,records,rank:player.rank,health:player.health,distance:player.distance,x:player.x,yaw:player.yaw,field:racers.length+1,nextGate:player.nextGate}},
  run(n){for(let i=0;i<n;i++)update(STEP);updateHUD()},
  set(p){Object.assign(player,p)},
  damage(){damageCar(player,50)},
@@ -38,7 +38,7 @@ try {
      keys.right=error>.009;keys.left=error<-.009;keys.gas=player.speed<49;
      update(STEP);maxLane=Math.max(maxLane,Math.abs(player.x));
      if(i%60===0){updateHUD();if(turnBox.textContent)notes.add(turnBox.textContent.split(' ·')[0]);}
-     if(player.distance>=nextGate*GATE_SPACING+12)break;
+     if(player.distance>=player.nextGate*GATE_SPACING+12)break;
    }
    return [maxLane,[...notes],this.info];
  },

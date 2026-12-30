@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
  page.on('pageerror',e=>errors.push(String(e)));
  const hooks=`
  window.courseTest={
-   info(){return {id:course.id,laps:lapTimes,penalty,state,map:mapTrack.getAttribute('d'),health:player.health,nextGate,elapsed,
+   info(){return {id:course.id,laps:lapTimes,penalty,state,map:mapTrack.getAttribute('d'),health:player.health,nextGate:player.nextGate,elapsed,
      d:player.distance,x:player.x,yaw:player.yaw,rank:player.rank,field:racers.length+1,
      ratios:racers.map(r=>[r.distance,r.speed,r.finishTime??null,r.crashed||false]),build:player.vehicle,
      weather:weatherNow.name,sceneActive}},
@@ -36,7 +36,7 @@ const assert=require('node:assert/strict');
        maxLane=Math.max(Math.abs(player.x),maxLane);
        surfaces.add(player.surface);
        if(i%90===0){updateHUD();if(turnBox.textContent)notes.add(turnBox.textContent.split(' · ')[0]);}
-       if(player.distance>nextGate*GATE_SPACING+18){resetOnTrack();if(penalty>20000)break;}
+       if(player.distance>player.nextGate*GATE_SPACING+18){resetOnTrack();if(penalty>20000)break;}
      }
      return {notes:[...notes],surfaces:[...surfaces],i,maxLane,aim:lap,...this.info()};
    }

@@ -68,10 +68,10 @@ async function testBrowser(){
           if(losing)racers.slice(0,3).forEach((r,i)=>{r.finished=true;r.finishTime=5000+i*500;});
           let steps=GATES_PER_LAP*raceLaps()+1;
           while(state==='racing'&&steps-->0){
-            const d=nextGate*stride;elapsed+=6200;player.distance=d+.1;player.x=0;player.yaw=0;player.speed=93;
+            const d=player.nextGate*stride;elapsed+=6200;player.distance=d+.1;player.x=0;player.yaw=0;player.speed=93;
             sampleTrial();checkGate(d-.3);
           }
-          if(state==='racing')throw new Error('Checkpoint progression stalled at '+mode+' gate '+nextGate);
+          if(state==='racing')throw new Error('Checkpoint progression stalled at '+mode+' gate '+player.nextGate);
           updateHUD();
         }
       };

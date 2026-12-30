@@ -15,7 +15,7 @@ const fs=require('node:fs');
     '  resize(); setupSavedRace();',`window.qa08={
       tick(seconds){for(let i=0;i<Math.round(seconds/STEP);i++)update(STEP);updateHUD();},
       info(){return {vehicle:player.vehicle.index,damage:player.damage,health:player.health,
-        frost:player.frost,wiperCycle:player.wiperCycle,mode,state,elapsed,penalty,nextGate,lapValid,screen,assistance,wiperSweeps:window.wiperSweeps??0}},
+        frost:player.frost,wiperCycle:player.wiperCycle,mode,state,elapsed,penalty,nextGate:player.nextGate,lapValid,screen,assistance,wiperSweeps:window.wiperSweeps??0}},
       impact(amount,contact){damageCar(player,amount,contact);updateHUD();},
       condition(){player.frost=.55;},
       finish(){finishRace();},

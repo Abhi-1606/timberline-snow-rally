@@ -12,19 +12,19 @@ const fs=require('node:fs');
  window.compQA={
    info(){return {mode,state,screen,difficulty,course:course.id,elapsed,penalty,ghost:ghostPose(),samples:ghostSamples.length,
      series,lapValid,condition:player.damage,records:records.length,assists:raceAssists,road:player.surface,x:player.x,speed:player.speed,d:player.distance,
-     gear:player.gear,guidance:guidance.length,gate:nextGate,laps:lapTimes.length,rank:player.rank,
+     gear:player.gear,guidance:guidance.length,gate:player.nextGate,laps:lapTimes.length,rank:player.rank,
      racers:racers.map(r=>[r.distance,r.finishTime??null,r.nextGate,r.retired||false,r.eliminatedAt??null])}},
    tick(n){for(let i=0;i<n;i++)update(STEP);updateHUD();return this.info()},
    move(p){Object.assign(player,p)},
    damage(){damageCar(player,15,{nx:0,nz:-1,type:"tree"});},
    skip(){
-     const before=nextGate;
+     const before=player.nextGate;
      player.distance=2*GATE_SPACING+4;
      checkGate(player.distance-2);
-     const skipped=before===nextGate;
+     const skipped=before===player.nextGate;
      player.distance=0;
      checkGate(TRACK_LENGTH+2);
-     return skipped&&nextGate===before;
+     return skipped&&player.nextGate===before;
    },
    finish(){
      for(let i=0;i<60000&&(state==='racing'||state==='countdown');i++){
@@ -35,7 +35,7 @@ const fs=require('node:fs');
          const goal=Math.min(49,Math.max(24,3.6*Math.sqrt((player.surface==='ice'?2.55:3.85)/Math.max(.006,Math.abs(course.bend(d))/18))));
          const error=angle-player.yaw*Math.PI/180-player.x*.80-player.slip*.9-player.yawRate*.13-player.steer*.085;
          keys.right=error>.014;keys.left=error<-.014;keys.gas=speed<goal-1;keys.brake=speed>goal+5;
-         if(mode!=='trial'&&player.distance>=nextGate*GATE_SPACING+16)resetOnTrack();
+         if(mode!=='trial'&&player.distance>=player.nextGate*GATE_SPACING+16)resetOnTrack();
        }
        update(STEP);
      }

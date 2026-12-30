@@ -48,7 +48,7 @@
   let W = 0, H = 0, dpr = 1, last = 0, state = 'menu', countdown = 0;
   let player, racers, snow, elapsed, lapStarted, lapTimes, shake = 0, flash = 0;
   let recovery, recoveryQueue, pausedFrom;
-  let accumulator = 0, penalty = 0, nextGate = 1, resetUntil = 0, resetNoticeUntil = 0, resetNotice = '';
+  let accumulator = 0, penalty = 0, resetUntil = 0, resetNoticeUntil = 0, resetNotice = '';
 
   const CAR_FRAME_WIDTH = 320;
   const CAR_FRAME_HEIGHT = 200;
@@ -308,7 +308,7 @@
   }
   function captureRace(force=false){
     if(!recorder?.due(elapsed,force||replayEventPending))return;
-    recorder.sample({t:elapsed,day:dayMode,penalty,checkpoint:nextGate,weather:weatherNow,
+    recorder.sample({t:elapsed,day:dayMode,penalty,checkpoint:player.nextGate,weather:weatherNow,
       road:roadState,recovery,cars:recordCars,highBeam:options.highBeam},force||replayEventPending);
     replayEventPending=false;
   }
@@ -918,7 +918,7 @@
       player.damage.engine=.38;player.damage.front=.58;
       player.damageFactors=damageModel.factors(player.damage,runDamage);
     }
-    nextGate=academyRun.firstGate;
+    player.nextGate=academyRun.firstGate;
     ui.hud.dataset.mode='academy';ui.countdown.textContent='';
     countdown=0;last=performance.now();
     enterTrack();syncCameraControls();updateHUD();
@@ -1505,7 +1505,7 @@
     splitGrid.length=0;spokenNote=-Infinity;callingUntil=0;voice.stop();
     elapsed = 0; weatherNow=changeWeather(); lapStarted = 0; lapTimes = []; shake = 0; flash = 0;
     accumulator = penalty = resetUntil = resetNoticeUntil = 0;
-    nextGate = 1;
+    player.nextGate = 1;
     resetNotice = '';
     countdownCue = '';
     ui.countdown.classList.remove('go');
@@ -1615,7 +1615,7 @@
     const competitive=!player.retired&&!player.crashed&&player.eliminatedAt==null&&mode!=='practice';
     const scored=competitive&&(mode==='elimination'||lapTimes.length===raceLaps())&&(mode!=='trial'||lapValid);
     const careerReward=mode==='career'?careerRules.settle(career,careerEvent,{
-      attempt:careerAttempt,finished:scored,valid:nextGate===GATES_PER_LAP*raceLaps()+1&&!routeViolation&&!careerRouteFault,
+      attempt:careerAttempt,finished:scored,valid:player.nextGate===GATES_PER_LAP*raceLaps()+1&&!routeViolation&&!careerRouteFault,
       eligibleBest:lapValid&&!careerRecoveries,best,place:position,round:careerRound,health:player.health,physics:PHYSICS_VERSION,
       recoveries:careerRecoveries,drift:careerDrift,
       standings:onOrder.map((car,index)=>({id:car.id,points:car.retired||car.crashed?0:competition.points[index]}))
@@ -1763,7 +1763,7 @@
   }
 
   function canRequestTow(){
-    const stranded=player.surface==='offroad'||routeViolation||player.distance>=nextGate*GATE_SPACING||
+    const stranded=player.surface==='offroad'||routeViolation||player.distance>=player.nextGate*GATE_SPACING||
       Math.abs(player.yaw)>110&&Math.abs(player.x)*5>course.width(player.distance)*.68;
     return state==='racing'&&!screen&&!player.finished&&!player.crashed&&Math.abs(player.speed)<22&&
       (stranded||player.health<48&&(player.towRecoveredHealth==null||player.health<player.towRecoveredHealth-4));
@@ -2033,12 +2033,12 @@
     if(mode==='practice'){
       if(recovery?.target===player)recovery=null;
       recoveryQueue=recoveryQueue.filter(car=>car!==player);
-      Object.assign(player,physics.makeMotion(),{distance:Math.min(player.distance,nextGate*GATE_SPACING-4),x:0,yaw:0,heading:null,
+      Object.assign(player,physics.makeMotion(),{distance:Math.min(player.distance,player.nextGate*GATE_SPACING-4),x:0,yaw:0,heading:null,
         crashed:false,retired:false,health:Math.max(1,player.health),towRecoveredHealth:player.health,recoveryStamp:(player.recoveryStamp??0)+1});
       clearInputs();return true;
     }
     if (player.crashed || (!force&&elapsed < resetUntil)) return false;
-    const origin = Math.min(player.distance,nextGate*GATE_SPACING-22,routeViolation?(nextGate-1)*GATE_SPACING+1:Infinity);
+    const origin = Math.min(player.distance,player.nextGate*GATE_SPACING-22,routeViolation?(player.nextGate-1)*GATE_SPACING+1:Infinity);
     const traffic = racers.filter(car => !car.retired && !car.finished && car.eliminatedAt==null);
     const [width,,length]=player.spec.size;
     const activeTruck = recovery?.truck&&recovery.phase!=='complete' ? recovery : null;
@@ -2083,13 +2083,13 @@
   }
 
   function checkGate(previousDistance) {
-    const gateDistance=nextGate*GATE_SPACING;
+    const gateDistance=player.nextGate*GATE_SPACING;
     if(player.crashed||player.finished||routeViolation||player.speed<=0||Math.abs(player.yaw)>94||Math.abs(player.x)*5>=course.width(gateDistance)*.94||
       previousDistance>=gateDistance||player.distance<gateDistance)return;
-    splitAt(player,nextGate,elapsed+penalty);
-    raceEvent('checkpoint','Checkpoint '+((nextGate-1)%GATES_PER_LAP+1));
-    if(nextGate%GATES_PER_LAP===0)raceEvent('lap','Lap '+Math.ceil(nextGate/GATES_PER_LAP)+' completed');
-    const gate=(nextGate-1)%GATES_PER_LAP+1;
+    splitAt(player,player.nextGate,elapsed+penalty);
+    raceEvent('checkpoint','Checkpoint '+((player.nextGate-1)%GATES_PER_LAP+1));
+    if(player.nextGate%GATES_PER_LAP===0)raceEvent('lap','Lap '+Math.ceil(player.nextGate/GATES_PER_LAP)+' completed');
+    const gate=(player.nextGate-1)%GATES_PER_LAP+1;
     if([3,6,8].includes(gate)){
       const stamp=elapsed-lapStarted;
       const previous=sectorMarks.at(-1)??0;
@@ -2097,7 +2097,7 @@
       lapSectors.push(stamp-previous);
       if(mode!=='practice')audio.event('checkpoint');
     }
-    nextGate++;
+    player.nextGate++;
     if(gate!==GATES_PER_LAP)return;
     if(mode!=='practice'){
       lapTimes.push(elapsed+penalty-lapStarted-(player.lapPenalty??0));
@@ -2419,7 +2419,7 @@
     updateWindshield(dt);
     const previousDistance = player.distance;
     const previousLane = player.x;
-    const previousRecoveryStamp=player.recoveryStamp,previousRank=player.rank;
+    const previousRecoveryStamp=player.recoveryStamp;
     if(liveCar(player)&&!player.finished){
       if(raceAssists.autoBrake)currentTarget=assistTarget(player.distance,player.speed);
       drivePlayer(dt);
@@ -2443,7 +2443,7 @@
       if(Math.abs(player.x)*5>course.width(player.distance)+3.8&&mode!=='practice'){
         routeViolation=true;player.routeViolation=true;
       }
-      if(player.distance>=nextGate*GATE_SPACING+3){lapValid=false;if(mode==='career')careerRouteFault=true;}
+      if(player.distance>=player.nextGate*GATE_SPACING+3){lapValid=false;if(mode==='career')careerRouteFault=true;}
       sampleTrial();updateGuidance();
     } else if (player.crashed && player.coasting && !player.retired) {
       // Smoothly roll a wrecked 0-health car to a stop while pouring out smoke.
@@ -2507,9 +2507,9 @@
     if(recorder){
       recorder.integrate(recordCars,dt,player.crashed||player.recoveryStamp!==previousRecoveryStamp?0:
         Math.hypot((player.distance-previousDistance)/course.ratio,(player.x-previousLane)*5),player.surface);
-      if(player.rank<previousRank&&elapsed>1250&&!player.crashed&&player.speed>12){
-        const passed=racers.find(r=>r.beforeDistance>previousDistance&&r.distance<=player.distance);
-        if(passed)raceEvent('overtake','Passed '+driverName(passed.id));
+      if(elapsed>1250&&!player.crashed&&player.speed>12){
+        for(const r of racers)if(r.ahead&&liveCar(r)&&competition.compare(player,r,GATE_SPACING)<0)
+          raceEvent('overtake','Passed '+driverName(r.id));
       }
       const offRoad=player.surface==='offroad',drifting=player.speed>24&&Math.abs(player.slip)>.14;
       if(offRoad&&!replayOffRoad)raceEvent('offroad','Off road');
@@ -2521,9 +2521,13 @@
       }
       if(!recovery)replayPhase='';
     }
-    if(state==='racing')checkGate(previousDistance);
+    for(const r of racers)r.ahead=competition.compare(r,player,GATE_SPACING)<0;
+    if(state==='racing'){
+      checkGate(previousDistance);
+      if(state==='racing')player.rank=ranking().indexOf(player)+1;
+    }
     if(state==='racing'&&academyRun&&!academyComplete){
-      const result=academyRules.observe(academyRun,player,drivingInput,nextGate,course,dt,previousDistance);
+      const result=academyRules.observe(academyRun,player,drivingInput,player.nextGate,course,dt,previousDistance);
       if(result.complete){
         academyComplete=true;
         academyProgress.done[academyRun.index]=true;save('academy',academyProgress);
@@ -2539,7 +2543,7 @@
       if(warning!==status){warning=status;warningEnd=elapsed+2300;}
       const resetKey=inputDevice==='touch'?'TAP RESET':'PRESS '+actionHint('recover')+' TO RESET';
       const note = recovery?.target!==player&&recovery&&Math.abs(courseGap(recovery.distance,player.distance))<course.ratio*100?'CAUTION · VEHICLE RECOVERY':elapsed < resetNoticeUntil ? resetNotice
-        : player.eliminatedAt!=null?'ELIMINATED · SPECTATING': routeViolation||player.distance >= nextGate*GATE_SPACING ? 'MISSED CHECKPOINT · '+resetKey : elapsed<warningEnd?warning:'';
+        : player.eliminatedAt!=null?'ELIMINATED · SPECTATING': routeViolation||player.distance >= player.nextGate*GATE_SPACING ? 'MISSED CHECKPOINT · '+resetKey : elapsed<warningEnd?warning:'';
       if (ui.incident.textContent !== note) ui.incident.textContent = note;
     }
     captureRace();

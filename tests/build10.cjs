@@ -126,7 +126,7 @@ async function browser(){
         academy:academyRun?.index,scale:renderScale};},
       set(values){Object.assign(player,values);},
       goHome(){state='menu';academyRun=null;mode='quick';setupSavedRace();resetRace();show('home');},
-      stepToGate(){const d=nextGate*GATE_SPACING;Object.assign(player,{distance:d+.1,x:0,speed:35,yaw:0,heading:course.heading(d)});
+      stepToGate(){const d=player.nextGate*GATE_SPACING;Object.assign(player,{distance:d+.1,x:0,speed:35,yaw:0,heading:course.heading(d)});
         checkGate(d-.5);update(STEP);},
       recover(){window.boxTow=true;Object.assign(player,{distance:470,x:1.15,health:41,speed:0});
         player.damage.engine=.35;requestTow();},

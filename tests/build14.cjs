@@ -66,7 +66,7 @@ async function browser(){
       '        const err=Math.atan2(Math.sin(tangent),Math.cos(tangent))-player.yaw*Math.PI/180-player.x*.80-player.slip*.9-player.yawRate*.13-player.steer*.085;',
       '        keys.right=err>.017;keys.left=err<-.017;keys.gas=player.speed<cap-1;keys.brake=player.speed>cap+5;',
       '        update(STEP);',
-      '        if(player.distance>nextGate*GATE_SPACING+18)resetOnTrack();',
+      '        if(player.distance>player.nextGate*GATE_SPACING+18)resetOnTrack();',
       '      }',
       "      for(let j=0;j<6000&&state==='classifying';j++)update(STEP);",
       '      return {state,laps:lapTimes.length,rivals:racers.filter(r=>r.finishTime!==undefined).length,',
