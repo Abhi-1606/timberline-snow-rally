@@ -140,21 +140,20 @@ async function browser(){
     }
     const before=await p.evaluate(()=>qa14.snapshot());
     await button('watch-latest').click();
-    const view=p.locator('[data-studio-select=camera]');
     for(const camera of ['cockpit','hood','trackside','low','free','director','chase']){
-      await view.selectOption(camera);
+      await action('pop-camera').click();await action('view-'+camera).click();
       await p.drawn(6);
       assert(await p.evaluate(()=>qa14.replayPose().mode));
     }
-    await p.locator('[data-studio-select=target]').selectOption('1');
+    await action('pop-driver').click();await action('driver-1').click();
     await p.waitForFunction(()=>qa14.replayPose().target===1);
-    await action('frame-next').click();
+    await action('pop-more').click();await action('frame-next').click();await p.keyboard.press('Escape');
     await p.waitForFunction(()=>qa14.replayPose().display>0);
-    await p.locator('[data-studio-select=speed]').selectOption('2');
+    await action('speed').click();assert.equal(await action('speed').innerText(),'2×');
     await action('play').click();
     await p.waitForFunction(()=>qa14.replayPose().display>110);
     await action('play').click();
-    await action('photo').click();
+    await action('pop-more').click();await action('photo').click();
     if(await p.locator('[data-rig=blur]').count())await p.locator('[data-rig=blur]').fill('0.6');
     await p.locator('[data-rig=exposure]').fill('0.45');
     await p.locator('[data-studio-select=tone]').selectOption('3');

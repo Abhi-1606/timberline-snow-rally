@@ -6,7 +6,7 @@ window.rallyStudio=(()=>{
     const seconds=Math.max(0,Math.floor(ms/1000));
     return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+'.'+String(Math.floor(ms%1000)).padStart(3,'0');
   };
-  const views=[['chase','Chase'],['cockpit','Cockpit'],['hood','Hood'],
+  const views=[['chase','Chase'],['hood','Hood'],['cockpit','Cockpit'],
     ['trackside','Trackside'],['low','Low angle'],['free','Free camera'],['director','Auto director']];
   const range=(key,name,min,max,step,value)=>'<label>'+name+' <input aria-label="'+name+'" data-rig="'+key+
     '" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>';
@@ -14,21 +14,79 @@ window.rallyStudio=(()=>{
   const btn=(action,label)=>'<button type="button" data-studio="'+action+'">'+label+'</button>';
   const viewSelect=(key,items,label)=>'<label>'+label+' <select data-studio-select="'+key+'">'+items.map(([id,name])=>
     '<option value="'+escape(id)+'">'+escape(name)+'</option>').join('')+'</select></label>';
+  const short=ms=>{const seconds=Math.max(0,Math.floor((ms||0)/1000));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
+  const speeds=[.25,.5,1,2];
+  // Number keys pick these replay views; C steps through all of them.
+  const quick=['chase','hood','cockpit','trackside'];
+  const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
+  const playIcon='M8 5v14l11-7z',pauseIcon='M7 5h4v14H7zM13 5h4v14h-4z';
+  const hintKey='timberline.replay-hints';
   const preset=()=>({yaw:.45,pitch:.25,distance:8.8,shift:0,height:0,advance:0,roll:0,fov:52,
     exposure:0,contrast:1,focus:9,blur:0,tone:0,hud:false,grid:false});
   function create(element,actions){
     const keys=new Set();
     let record=null, reader=null, mode='', playback=false, time=0,speed=1,target=0,view='chase',dirty=true;
     let rig=preset(),drag=null,shotAnchor=0,shotKey='',lastTime=0,keepReplay=false,replayBeforePhoto=false,webgl=true,hasDepth=false;
+    let info={},pop='',stirred=0,bare=false;
     const setDirty=()=>{dirty=true;};
+    const clips=()=>record?.events.filter(event=>event.type!=='offroad').slice(0,250)??[];
+    const viewName=id=>views.find(([key])=>key===id)?.[1]??id;
     function panel(){
-      const photo=mode==='photo';
-      const title=photo?'Photo Mode':'Race replay';
-      const camera=webgl?viewSelect('camera',views,title==='Photo Mode'?'View':'Camera'):'<span>Map playback · WebGL unavailable</span>';
-      const clips=record?.events.filter(event=>event.type!=='offroad').slice(0,250)??[];
+      element.dataset.mode=mode;
+      element.classList.remove('idle');
+      if(mode==='photo')photoPanel();else replayPanel();
+      const status=element.querySelector('[data-studio-status]');
+      if(record?.meta.truncated&&mode!=='photo'&&status)status.textContent='Replay ends at the recording limit. Telemetry covers the complete race.';
+      setDirty();
+    }
+    // One slim bar: timeline with event dots, then play, time, speed, camera, driver and "More".
+    function replayPanel(){
+      const events=clips(),duration=record.meta.duration;
+      const menu=(name,label,items,wide)=>'<div class="replay-menu"><button type="button" data-studio="pop-'+name+'" aria-haspopup="menu" aria-expanded="'+(pop===name)+
+        '">'+label+'</button><div class="replay-pop'+(wide?' wide':'')+'" data-pop="'+name+'" role="menu"'+(pop===name?'':' hidden')+'>'+items+'</div></div>';
+      const choice=(action,label,checked)=>'<button type="button" role="menuitemradio" aria-checked="'+checked+'" data-studio="'+action+'">'+escape(label)+'</button>';
+      const item=(action,label)=>'<button type="button" role="menuitem" data-studio="'+action+'">'+label+'</button>';
+      const cameras=webgl?menu('camera','<small>Camera</small> '+viewName(view),views.map(([id,name])=>choice('view-'+id,name,id===view)).join('')):
+        '<span class="replay-note">Map playback</span>';
+      const drivers=menu('driver','<small>Driver</small> '+escape(record.meta.cars[target]?.name??''),record.meta.cars.map((car,i)=>choice('driver-'+i,car.name,i===target)).join(''));
+      const jumps=events.length?'<div class="replay-jumps" role="group" aria-label="Jump to event">'+events.map((event,i)=>
+        item('event-'+i,short(event.t)+' · '+escape(event.label))).join('')+'</div>':'';
+      const more=menu('more',icon('M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z')+'<span class="sr">More</span>',
+        item('restart','Restart')+'<div class="replay-step">'+item('frame-back','‹ Frame')+item('frame-next','Frame ›')+'</div>'+
+        item('save','Save replay')+item('photo','Photo Mode')+(jumps?'<p>Jump to event</p>'+jumps:''),true);
+      element.innerHTML='<div class="replay-ui">'+
+        '<p class="replay-label" data-replay-label></p>'+
+        '<button type="button" class="replay-close" data-studio="exit" aria-label="Exit replay" title="Exit · Esc">'+icon('M6 6l12 12M18 6L6 18')+'</button>'+
+        '<p class="replay-hints" aria-hidden="true" hidden><b>Space</b> Play <b>← →</b> 5 s <b>1–4</b> Camera <b>C</b> Next camera <b>H</b> Hide <b>Esc</b> Exit</p>'+
+        '<output data-studio-status role="status"></output>'+
+        '<div class="replay-bar" role="toolbar" aria-label="Replay controls">'+
+          '<div class="replay-track"><input type="range" aria-label="Replay timeline" min="0" max="'+Math.ceil(duration)+
+          '" step="1" value="'+Math.round(time)+'" data-replay-seek><div class="replay-markers">'+
+          events.map((event,i)=>'<button type="button" aria-label="'+escape(short(event.t)+' · '+event.label)+'" data-tip="'+escape(short(event.t)+' · '+event.label)+'" data-studio="event-'+i+
+          '" data-kind="'+escape(event.type)+'" style="--at:'+clamp(event.t/duration*100,0,100).toFixed(2)+'%"></button>').join('')+'</div></div>'+
+          '<div class="replay-row">'+
+            '<button type="button" class="replay-play" data-studio="play" aria-label="'+(playback?'Pause':'Play')+'">'+icon(playback?pauseIcon:playIcon)+'</button>'+
+            '<span class="replay-time" data-studio-progress></span>'+
+            '<button type="button" class="replay-speed" data-studio="speed" aria-label="Playback speed">'+speed+'×</button>'+
+            '<span class="replay-gap"></span>'+cameras+drivers+more+
+          '</div></div></div><div class="studio-grid" hidden></div>';
+      element.classList.toggle('bare',bare);
+      showHints();
+      const box=pop&&element.querySelector('[data-pop="'+pop+'"]');
+      (box?box.querySelector('[aria-checked=true]')??box.querySelector('button'):element.querySelector('[data-studio=play]'))?.focus({preventScroll:true});
+    }
+    function showHints(){
+      let seen=true;
+      try{seen=localStorage.getItem(hintKey)==='seen';if(!seen)localStorage.setItem(hintKey,'seen');}catch(error){window.rallyLog?.quiet('replay hints',error);}
+      const hints=element.querySelector('.replay-hints');
+      if(seen||!hints)return;
+      hints.hidden=false;setTimeout(()=>{hints.hidden=true;},6000);
+    }
+    function photoPanel(){
+      const title='Photo Mode';
       element.innerHTML='<div class="studio-toolbar"><header><strong>'+title+'</strong><span data-studio-progress></span>'+
-        btn('exit',photo&&keepReplay?'Back to replay':'Exit')+'</header>'+
-        (photo?'<div class="studio-actions">'+btn('capture','Download PNG')+btn('reset','Reset camera')+
+        btn('exit',keepReplay?'Back to replay':'Exit')+'</header>'+
+        '<div class="studio-actions">'+btn('capture','Download PNG')+btn('reset','Reset camera')+
           '<label><input type="checkbox" data-rig="hud"> HUD</label><label><input type="checkbox" data-rig="grid"> Thirds grid</label></div>'+
           '<div class="photo-settings">'+(webgl?
             range('yaw','Orbit',-3.14,3.14,.01,rig.yaw)+range('pitch','Tilt',-.35,1.35,.01,rig.pitch)+
@@ -37,36 +95,35 @@ window.rallyStudio=(()=>{
           range('exposure','Exposure',-2,2,.05,rig.exposure)+range('contrast','Contrast',.55,1.65,.05,rig.contrast)+
           (hasDepth?range('focus','Focus distance',2,50,.5,rig.focus)+range('blur','Depth of field',0,1,.05,rig.blur):'')+
           viewSelect('tone',[[0,'Natural'],[1,'Cold alpine'],[2,'Warm film'],[3,'Monochrome']],'Color')+'</div>'+
-          '<small>'+(webgl?'Drag to orbit · Wheel to zoom · WASD to pan · Q / E to lower or raise':'PNG includes the available rendered view')+'</small>':
-          '<div class="replay-track"><input type="range" aria-label="Replay timeline" min="0" max="'+Math.ceil(record.meta.duration)+
-          '" step="1" value="'+Math.round(time)+'" data-replay-seek><div class="replay-markers">'+
-          clips.map((event,i)=>'<button type="button" aria-label="'+escape(event.label)+'" title="'+escape(event.label)+'" data-studio="event-'+i+
-          '" data-kind="'+escape(event.type)+'" style="--at:'+clamp(event.t/record.meta.duration*100,0,100).toFixed(2)+'%"></button>').join('')+'</div></div>'+
-          '<div class="studio-actions">'+btn('play',playback?'Pause':'Play')+btn('restart','Restart')+btn('frame-back','‹ Frame')+btn('frame-next','Frame ›')+
-          viewSelect('speed',[[.25,'0.25×'],[.5,'0.5×'],[1,'1×'],[2,'2×']],'Speed')+
-          viewSelect('target',record.meta.cars.map((car,i)=>[i,car.name]),'Driver')+camera+
-          viewSelect('event',[['','Choose event'],...clips.map((event,i)=>[i,clock(event.t)+' · '+event.label])],'Jump')+
-          btn('photo','Photo Mode')+btn('save','Save replay')+'</div>')+
+          '<small>'+(webgl?'Drag to orbit · Wheel to zoom · WASD to pan · Q / E to lower or raise':'PNG includes the available rendered view')+'</small>'+
         '<output data-studio-status role="status"></output></div><div class="studio-grid" hidden></div>';
       const set=(query,value)=>{const input=element.querySelector(query);if(input)input.value=String(value);};
-      set('[data-studio-select=speed]',speed);set('[data-studio-select=target]',target);set('[data-studio-select=camera]',view);set('[data-studio-select=tone]',rig.tone);
-      element.dataset.mode=mode;
-      if(record?.meta.truncated&&!photo)status('Replay ends at the recording limit. Telemetry covers the complete race.');
-      setDirty();
+      set('[data-studio-select=camera]',view);set('[data-studio-select=tone]',rig.tone);
       element.querySelector('[data-studio=exit]').focus({preventScroll:true});
     }
     function sync(frame,source){
       const el=element.querySelector('[data-studio-progress]');
-      const status=(record?clock(time)+' / '+clock(record.meta.duration):'Race frozen · '+clock(source))+(
-        frame?' · '+Math.round(Math.abs(frame.cars[target].speed))+' km/h':'');
-      if(el.textContent!==status)el.textContent=status;
+      const status=mode==='photo'?(record?clock(time)+' / '+clock(record.meta.duration):'Race frozen · '+clock(source))+(
+        frame?' · '+Math.round(Math.abs(frame.cars[target].speed))+' km/h':''):short(time)+' / '+short(record.meta.duration);
+      if(el&&el.textContent!==status)el.textContent=status;
       const seek=element.querySelector('[data-replay-seek]');
       if(seek&&Math.abs(Number(seek.value)-time)>=1)seek.value=Math.round(time);
       const play=element.querySelector('[data-studio=play]');
-      if(play)play.textContent=playback?'Pause':'Play';
+      if(play&&play.dataset.state!==String(playback)){
+        play.dataset.state=String(playback);play.setAttribute('aria-label',playback?'Pause':'Play');
+        play.innerHTML=icon(playback?pauseIcon:playIcon);
+      }
+      const label=element.querySelector('[data-replay-label]');
+      if(label&&frame){
+        const car=frame.cars[target],total=record.meta.totalLaps??(record.meta.status==='Finished'?record.meta.laps?.length:0);
+        const lap=Math.max(1,Math.ceil((car?.nextGate||1)/8));
+        const text=[info.track,record.meta.cars[target]?.name,'Lap '+(total?Math.min(lap,total)+' / '+total:lap)].filter(Boolean).join(' · ');
+        if(label.textContent!==text)label.textContent=text;
+      }
     }
-    function beginReplay(value,gl,depth){
+    function beginReplay(value,gl,depth,about={}){
       record=value;reader=replay.player(value);mode='replay';time=0;lastTime=0;playback=false;target=0;view='chase';speed=1;
+      info=about;pop='';bare=false;stirred=performance.now();
       rig=preset();shotKey='';webgl=gl;hasDepth=depth;element.hidden=false;panel();
     }
     function beginPhoto(gl,depth){
@@ -75,8 +132,9 @@ window.rallyStudio=(()=>{
     }
     function close(){
       if(mode==='photo'&&keepReplay){
-        mode='replay';playback=replayBeforePhoto;rig=preset();keys.clear();panel();return false;
+        mode='replay';playback=replayBeforePhoto;rig=preset();keys.clear();pop='';panel();return false;
       }
+      pop='';bare=false;element.classList.remove('idle','bare');
       mode='';record=null;reader=null;drag=null;keys.clear();element.hidden=true;
       return true;
     }
@@ -84,13 +142,21 @@ window.rallyStudio=(()=>{
     const go=t=>{time=clamp(t,0,record.meta.duration);playback=false;shotKey='';setDirty();};
     element.addEventListener('click',async event=>{
       const action=event.target.closest('[data-studio]')?.dataset.studio;
-      if(!action)return;
+      if(!action){
+        if(pop&&!event.target.closest('.replay-pop'))closePop();
+        return;
+      }
+      if(action.startsWith('pop-')){setPop(pop===action.slice(4)?'':action.slice(4));return;}
+      if(pop&&action!=='frame-back'&&action!=='frame-next'&&!action.startsWith('view-')&&!action.startsWith('driver-'))closePop();
       if(action==='exit'){actions.exit();return;}
       if(action==='photo'){actions.photo();return;}
       if(action==='play'){if(time>=record.meta.duration)go(0);playback=!playback;}
+      if(action==='speed'){speed=speeds[(speeds.indexOf(speed)+1)%speeds.length];event.target.closest('button').textContent=speed+'×';}
+      if(action.startsWith('view-'))pick(action.slice(5));
+      if(action.startsWith('driver-')){target=Number(action.slice(7));shotKey='';pop='';panel();}
       if(action==='restart'){go(0);playback=true;}
       if(action==='frame-back'||action==='frame-next')go(reader.step(time,action==='frame-back'?-1:1));
-      if(action.startsWith('event-'))go(record.events.filter(e=>e.type!=='offroad').slice(0,250)[Number(action.slice(6))].t);
+      if(action.startsWith('event-'))go(clips()[Number(action.slice(6))].t);
       if(action==='reset'){rig=preset();panel();}
       if(action==='capture')actions.capture();
       if(action==='save'){
@@ -111,12 +177,31 @@ window.rallyStudio=(()=>{
     element.addEventListener('change',event=>{
       const key=event.target.dataset.studioSelect,value=event.target.value;
       if(key==='target'){target=Number(value);shotKey='';}
-      if(key==='camera'){view=value;shotKey='';if(view==='free')rig=preset();}
+      if(key==='camera')pick(value);
       if(key==='speed')speed=Number(value);
       if(key==='tone')rig.tone=Number(value);
       if(key==='event'&&value!=='')go(record.events.filter(e=>e.type!=='offroad').slice(0,250)[Number(value)].t);
       setDirty();
     });
+    // Pop-ups open one at a time; the bar is redrawn so focus and the checked item stay right.
+    function setPop(name){pop=name;panel();}
+    function closePop(){
+      const toggle=element.querySelector('[data-studio="pop-'+pop+'"]');
+      pop='';
+      for(const node of element.querySelectorAll('.replay-pop'))node.hidden=true;
+      for(const node of element.querySelectorAll('[aria-haspopup]'))node.setAttribute('aria-expanded','false');
+      if(toggle&&!toggle.contains(document.activeElement)&&element.contains(document.activeElement)&&!document.activeElement.offsetParent)toggle.focus({preventScroll:true});
+    }
+    function pick(id){
+      if(!views.some(([key])=>key===id))return;
+      view=id;shotKey='';if(view==='free')rig=preset();
+      if(mode==='replay'){pop='';panel();}
+    }
+    // Any movement shows the bar again; it fades after three idle seconds of playback.
+    const stir=()=>{stirred=performance.now();if(element.classList.contains('idle'))element.classList.remove('idle');};
+    element.addEventListener('pointermove',stir);
+    element.addEventListener('pointerdown',stir);
+    element.addEventListener('focusin',stir);
     element.addEventListener('pointerdown',event=>{
       if(event.target!==element||!webgl||mode!=='photo'&&view!=='free')return;
       drag=[event.clientX,event.clientY];element.setPointerCapture(event.pointerId);
@@ -133,9 +218,31 @@ window.rallyStudio=(()=>{
       event.preventDefault();rig.distance=clamp(rig.distance*Math.exp(event.deltaY*.001),2.8,44);setDirty();
     },{passive:false});
     function key(event,held){
-      if(!mode||event.target.closest?.('input,select,textarea'))return false;
+      if(!mode||event.target.closest?.('input:not([type=range]),select,textarea'))return false;
       const k=event.key.toLowerCase();
-      if(k==='escape'&&held){actions.exit();return true;}
+      if(held)stir();
+      if(k==='escape'&&held){if(pop)closePop();else actions.exit();return true;}
+      if(mode==='replay'&&held&&!event.metaKey&&!event.ctrlKey&&!event.altKey){
+        // A focused button already answers Space and Enter itself.
+        if((k===' '||k==='enter')&&event.target.closest?.('button'))return false;
+        if(k===' '){if(time>=record.meta.duration)go(0);playback=!playback;setDirty();return true;}
+        if(k==='arrowleft'||k==='arrowright'){
+          const sign=k==='arrowleft'?-1:1;
+          if(event.shiftKey)go(reader.step(time,sign));else{const was=playback;go(time+sign*5000);playback=was;}
+          return true;
+        }
+        if(pop&&(k==='arrowdown'||k==='arrowup')){
+          const items=[...element.querySelectorAll('[data-pop="'+pop+'"] button')];
+          const at=items.indexOf(document.activeElement);
+          items[(at+(k==='arrowdown'?1:-1)+items.length)%items.length]?.focus();
+          return true;
+        }
+        if(/^[1-4]$/.test(k)&&webgl){pick(quick[Number(k)-1]);return true;}
+        if(k==='c'&&webgl){pick(views[(views.findIndex(([id])=>id===view)+1)%views.length][0]);return true;}
+        if(k==='h'){bare=!bare;element.classList.toggle('bare',bare);return true;}
+        if(event.target.closest?.('input[type=range]')&&['arrowup','arrowdown','home','end','pageup','pagedown'].includes(k))return false;
+      }
+      if(event.target.closest?.('input'))return false;
       if(!['w','a','s','d','q','e'].includes(k)||mode!=='photo'&&view!=='free')return false;
       if(held)keys.add(k);else keys.delete(k);
       return true;
@@ -152,6 +259,10 @@ window.rallyStudio=(()=>{
         rig.advance=clamp(rig.advance+axis('w','s')*dt*7,-70,70);
         rig.height=clamp(rig.height+axis('e','q')*dt*5,-1,55);
         setDirty();
+      }
+      if(mode==='replay'){
+        const idle=playback&&!pop&&!bare&&performance.now()-stirred>3000&&!element.querySelector('.replay-bar:hover');
+        if(idle!==element.classList.contains('idle'))element.classList.toggle('idle',idle);
       }
       if(!dirty)return null;
       dirty=false;

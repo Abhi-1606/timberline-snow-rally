@@ -290,7 +290,7 @@
     recordCars=[player,...racers];
     recorder=replaySystem.recorder({
       date:Date.now(),label:course.name+' · '+modeName(),track:course.id,vehicle:player.vehicle.index,
-      day:dayMode,weatherIndex:weatherMode,weatherLabel:weatherLabels[weatherMode],mode,starting:player.rank,
+      day:dayMode,weatherIndex:weatherMode,weatherLabel:weatherLabels[weatherMode],mode,starting:player.rank,totalLaps:TOTAL_LAPS,
       testSurface:testActive?testSurface:null,testActive,assists:competition.signature(raceAssists),damageMode:runDamage,
       difficulty:racers.length?difficulty:null,tire:player.vehicle.build.tire,
       cars:recordCars.map((car,i)=>({name:driverName(car.id),vehicle:structuredClone(i===0?player.vehicle:competition.opponentVehicle(i-1)),
@@ -380,7 +380,7 @@
     if(!studioCourse){openLibrary('This replay uses an unavailable course.');return;}
     setupStudio();
     if(studioCourse!==course)scene3D?.loadCourse(studioCourse);
-    studio.beginReplay(record,Boolean(scene3D),Boolean(scene3D?.photoDepth));
+    studio.beginReplay(record,Boolean(scene3D),Boolean(scene3D?.photoDepth),{track:studioCourse.name});
   }
   function openPhoto(){
     if(!studio.active){
