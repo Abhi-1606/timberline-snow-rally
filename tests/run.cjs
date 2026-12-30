@@ -25,7 +25,9 @@ function run(file){
 }
 (async()=>{
   if(!suites.length){console.error('No matching suites.');process.exit(1);}
-  await Promise.all(Array.from({length:jobs},async()=>{while(suites.length)await run(suites.shift());}));
+  // These play in real time, so they wait until the busy suites are done.
+  const live=suites.filter(f=>['audio.cjs','play.cjs'].includes(f)),rest=suites.filter(f=>!live.includes(f));
+  for(const queue of [rest,live])await Promise.all(Array.from({length:jobs},async()=>{while(queue.length)await run(queue.shift());}));
   console.log(failed.length?failed.length+' suite(s) failed: '+failed.join(', '):'All suites passed.');
   process.exitCode=failed.length?1:0;
 })();

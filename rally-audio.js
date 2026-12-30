@@ -26,12 +26,26 @@ window.createRallyAudio=function(){
     render({...task,key});
   }
   async function decode(name){
+    // Sounds stored in a script need no download, so they also work without a web server.
+    if(name.startsWith('data:'))return context.decodeAudioData(Uint8Array.from(atob(name.slice(name.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer);
     const response=await fetch((files.folder??'')+name);
     if(!response.ok)throw new Error('HTTP '+response.status);
     return context.decodeAudioData(await response.arrayBuffer());
   }
   const recordings=new Map();
+  // A single recorded loop takes the place of one generated loop. It is prepared to share its firing phase.
+  function loadPoints(car){
+    for(const [rpm,point] of Object.entries(files.points?.[car]??{}))for(const [load,name] of [[1,point.on],[0,point.off]]){
+      const key='point/'+car+'/'+rpm+'/'+load;
+      if(!name||wanted.has(key)||points.has(key))continue;
+      wanted.add(key);
+      decode(name).then(buffer=>{buffers.set(key,{buffer,rpm:point.rpm});if(voice?.car===car)voice.stale=true;})
+        .catch(error=>{wanted.delete(key);points.add(key);console.warn('Timberline: a recorded engine loop is unavailable, using the generated one.',error?.message);});
+    }
+  }
+  const points=new Set();
   function loadRecordings(car){
+    loadPoints(car);
     const set=files.engines?.[car];
     if(!set||recordings.has(car))return;
     recordings.set(car,null);
@@ -60,7 +74,10 @@ window.createRallyAudio=function(){
     if(recorded)return {layers:recorded.exterior,interior:recorded.interior,recorded:true};
     const layers=(full?synth.RPMS:synth.RPMS.filter((_,i)=>i%2)).map(rpm=>{
       const on=buffers.get(engineKey(car,rpm,1)),off=full?buffers.get(engineKey(car,rpm,0)):null;
-      return on&&(!full||off)?{rpm:on.rpm,on:on.buffer,off:off?.buffer}:null;
+      if(!on||full&&!off)return null;
+      const real=[1,0].map(load=>full?buffers.get('point/'+car+'/'+rpm+'/'+load):null);
+      const side=(item,plain)=>item?{buffer:item.buffer,rpm:item.rpm}:plain?{buffer:plain.buffer,rpm:plain.rpm}:null;
+      return {rpm:on.rpm,on:side(real[0],on),off:side(real[1],off)};
     });
     return layers.every(Boolean)?{layers}:null;
   }
@@ -96,12 +113,13 @@ window.createRallyAudio=function(){
     const now=context.currentTime+.02,out=gain(0),parts=[];
     const add=(layers,target)=>{
       const list=layers.map(layer=>{
-        const make=buffer=>{
-          if(!buffer)return null;
+        const make=item=>{
+          if(!item)return null;
+          const buffer=item.buffer??item,own=item.rpm??layer.rpm;
           const source=context.createBufferSource(),level=gain(0,target);
-          source.buffer=buffer;source.loop=true;source.playbackRate.value=900/layer.rpm;
+          source.buffer=buffer;source.loop=true;source.playbackRate.value=900/own;
           source.connect(level);source.start(now);
-          return {source,level};
+          return {source,level,rpm:own};
         };
         return {rpm:layer.rpm,on:make(layer.on),off:make(layer.off)};
       });
@@ -131,9 +149,9 @@ window.createRallyAudio=function(){
           const mix=clamp((rpm-list[k].rpm)/(list[k+1].rpm-list[k].rpm),0,1);
           list.forEach((layer,i)=>{
             const share=i===k?1-mix:i===k+1?mix:0,weight=bank.recorded?Math.sin(share*Math.PI/2):share;
-            const drive=layer.off?load:1,rate=rpm/layer.rpm*shift;
+            const drive=layer.off?load:1;
             for(const [part,w] of [[layer.on,drive],[layer.off,1-drive]])if(part){
-              ease(part.source.playbackRate,rate,quick);
+              ease(part.source.playbackRate,rpm/part.rpm*shift,quick);
               ease(part.level.gain,weight*w,.035);
             }
           });

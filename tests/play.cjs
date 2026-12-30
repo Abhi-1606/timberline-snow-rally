@@ -8,6 +8,7 @@ const assert=require('node:assert/strict');
   const browser=await chromium.launch({args:[...args,'--autoplay-policy=no-user-gesture-required']});
   try{
     const source=readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`
+    window.audio=audio;
     window.play={
       start(track,car,view,extra){
         mode='quick';opponents=5;weatherMode=0;dayMode=0;garageSave.selected=car;selectTrack(track);Object.assign(options,extra);apply();
@@ -47,6 +48,9 @@ const assert=require('node:assert/strict');
       for(let job;job=jobs.shift();){
         const [track,car]=job;
         await page.evaluate(([t,c,v])=>play.start(t,c,v,{chaseDistance:c%3}),[track,car,views[(track+car)%4]]);
+        // A loaded computer needs longer to prepare the first engine; it must still arrive.
+        const heard=await page.evaluate(async c=>{for(let i=0;i<150&&audio.report.voice?.car!==c;i++)await new Promise(r=>setTimeout(r,100));const r=audio.report;return r.voice?.car===c||r.context?.state+', '+r.loaded.length+' of '+r.wanted+' sounds';},car);
+        assert.equal(heard,true,'track '+track+' car '+car+' engine: '+heard);
         await page.waitForTimeout(6500);
         const r=await page.evaluate(()=>play.result),label='track '+track+' car '+car;
         console.log(label,views[(track+car)%4],JSON.stringify({top:Math.round(r.top),m:Math.round(r.moved),rms:+r.rms.toFixed(3),quiet:r.quiet,rivals:r.rivals,frames:r.frames,worst:Math.round(r.worst),on:r.surfaces.join('/')}));

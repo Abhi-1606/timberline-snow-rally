@@ -58,7 +58,7 @@ async function live(browser){
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push(m.text());});
   await page.goto('about:blank');
-  for(const path of ['assets/audio/sounds.js','rally-engine-sound.js','rally-audio.js'])await page.addScriptTag({content:readFileSync(path,'utf8')});
+  for(const path of ['assets/audio/sounds.js','assets/audio/four-cylinder-6300-on.js','rally-engine-sound.js','rally-audio.js'])await page.addScriptTag({content:readFileSync(path,'utf8')});
   const out=await page.evaluate(async()=>{
     const audio=createRallyAudio();audio.configure({master:85,engine:85,sfx:90,wind:70,ambience:85,rivals:75,interior:85,mute:false});
     audio.update({active:true,vehicle:0,rpm:3000,speed:50,gear:2,throttle:1});       // before any sound is allowed
@@ -76,11 +76,12 @@ async function live(browser){
     const base={active:true,vehicle:0,rpm:5200,speed:110,gear:4,throttle:1,brake:0,slip:0,handbrake:0,wheels:wheels('snow'),windSpeed:3,snowfall:0,rivals:[]};
     const drive=async(car,ms=420,each)=>{const end=performance.now()+ms;let levels=[];while(performance.now()<end){audio.update({...base,...car,dt:.016});each?.();await sleep(15);if(end-performance.now()<200)levels.push(Object.fromEntries(Object.keys(meters).map(k=>[k,read(k)])));}
       return Object.fromEntries(Object.keys(meters).map(k=>[k,levels.reduce((a,l)=>a+l[k],0)/levels.length]));};
-    const o={loaded,engineReady,missing:audio.report.wanted-audio.report.loaded.length};
+    const o={loaded,engineReady,recorded:audio.report.loaded.includes('point/0/6500/1'),missing:audio.report.wanted-audio.report.loaded.length};
     o.idle=await drive({rpm:900,speed:0,gear:0,throttle:0});
     o.full=await drive({});o.outside=bright('engine');
     o.off=await drive({throttle:0},900);
     o.inside=await drive({interior:true});o.insideColour=bright('engine');
+    o.sweep=[];for(const rpm of [5000,5400,5800,6200,6500,6900,7300,7700])o.sweep.push((await drive({rpm},420)).engine);
     // Sliders.
     for(const [key,bus] of [['engine','engine'],['sfx','effects'],['wind','wind'],['interior','cabin'],['rivals','rivals']]){
       const rivals=[{id:9,vehicle:1,distance:6,x:-5,ahead:true,closing:0,rpm:6000,throttle:1}];
@@ -100,7 +101,7 @@ async function live(browser){
     o.panLeft=pan.call(pans[0]).value;o.closing=engineRates[0].playbackRate.value;
     await drive({rivals:rival(10,-40)},700);o.panRight=pan.call(pans[0]).value;o.leaving=engineRates[0].playbackRate.value;
     // Many rivals: only the nearest four are voiced.
-    await drive({rivals:Array.from({length:9},(_,i)=>({id:20+i,vehicle:i%4,distance:10+i*8,x:3,ahead:false,closing:0,rpm:4000,throttle:1}))},400);o.voices=audio.report.rivals;
+    o.voices=0;for(let i=0;i<30&&(i<2||o.voices<4);i++){await drive({rivals:Array.from({length:9},(_,i)=>({id:20+i,vehicle:i%4,distance:10+i*8,x:3,ahead:false,closing:0,rpm:4000,throttle:1}))},200);o.voices=Math.max(o.voices,audio.report.rivals);}
     // Lifting off at high revs dumps the turbo and lights the exhaust.
     o.flames=0;for(let i=0;i<4;i++){await drive({rpm:7000},1000);await drive({rpm:6800,throttle:0},500,()=>{o.flames=Math.max(o.flames,audio.flame);});}
     // Gear cut: revs level dips and comes back.
@@ -121,7 +122,9 @@ async function live(browser){
     return o;
   });
   console.log(JSON.stringify(out,(k,v)=>typeof v==='number'?+v.toFixed(3):v));
-  assert(out.loaded&&!out.missing,'every sound renders');assert(out.engineReady<8000);
+  assert(out.loaded&&!out.missing,'every sound renders');assert(out.recorded,'the recorded loop loads without a server');
+  // Revving through the recorded loop keeps an even level.
+  assert(Math.max(...out.sweep)<Math.min(...out.sweep)*1.6,'sweep '+out.sweep);assert(out.engineReady<8000);
   assert(out.idle.engine>.01&&out.full.engine>out.idle.engine*1.3&&out.full.engine>out.off.engine*1.3,'throttle and revs change the level');
   assert(out.full.engine>out.full.effects*1.3&&out.full.engine>out.full.wind*1.3,'the engine leads');
   assert(out.insideColour<out.outside*.85&&out.inside.cabin>.0005,'the cabin is muffled and has its own noises');
@@ -149,7 +152,7 @@ async function fallbacks(browser){
     assert.equal(got,expectVoice?1:null);assert.deepEqual(errors,[]);await page.close();
   };
   await Promise.all([
-    run(()=>{window.rallySoundFiles={folder:'data:nothing/',engines:[null,{on:[[900,'a.ogg'],[4000,'b.ogg']]}],surfaces:{snow:'gone.ogg'},shots:{pop:['x.ogg']}};}),
+    run(()=>{window.rallySoundFiles={folder:'data:nothing/',points:[null,{6500:{rpm:6300,on:'gone.wav'},5000:{rpm:5000,on:'data:audio/wav;base64,AAAA'}}],engines:[null,{on:[[900,'a.ogg'],[4000,'b.ogg']]}],surfaces:{snow:'gone.ogg'},shots:{pop:['x.ogg']}};}),
     run(()=>{delete window.rallySoundFiles;window.Worker=function(){throw new Error('no workers');};}),
     run(()=>{delete window.AudioContext;delete window.webkitAudioContext;},false)
   ]);

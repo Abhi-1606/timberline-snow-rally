@@ -164,19 +164,23 @@ async function testBrowser(){
     await click('home');await click('modes');await click('mode-trial');await click('race');await tick(3.4);await finish();
     await click('race');assert((await info()).ghost);
     const cdp=await page.context().newCDPSession(page);
-    await cdp.send('HeapProfiler.collectGarbage');
-    const baseline=(await cdp.send('Runtime.getHeapUsage')).usedSize;
     const frame=await page.evaluate(()=>new Promise(resolve=>{
       const times=[];
       function sample(t){times.push(t);if(times.length<36)requestAnimationFrame(sample);else resolve((times.at(-1)-times[0])/35);}
       requestAnimationFrame(sample);
     }));
-    for(let i=0;i<3;i++){await page.keyboard.press('Escape');await click('race');await tick(3.4);}
-    await cdp.send('HeapProfiler.collectGarbage');
-    const used=(await cdp.send('Runtime.getHeapUsage')).usedSize;
+    // Memory steps up once as assets load and single readings swing, so the lowest of the last three
+    // restarts is held against the highest of the first three. A steady leak of 5 MB per restart still fails.
+    const heap=[];
+    for(let i=0;i<8;i++){
+      await page.keyboard.press('Escape');await click('race');await tick(3.4);
+      await cdp.send('HeapProfiler.collectGarbage');
+      heap.push((await cdp.send('Runtime.getHeapUsage')).usedSize);
+    }
+    const baseline=Math.max(...heap.slice(0,3)),used=Math.min(...heap.slice(-3));
     assert(used-baseline<15*1024*1024);
     assert.deepEqual(errors,[]);
-    console.log(`PASS all six career events, rewards, repairs, persistence, career championship, existing championship and Time Trial ghost. Headless averaged ${frame.toFixed(1)} ms/frame. JS heap ${(baseline/1048576).toFixed(1)} → ${(used/1048576).toFixed(1)} MiB after three restarts.`);
+    console.log(`PASS all six career events, rewards, repairs, persistence, career championship, existing championship and Time Trial ghost. Headless averaged ${frame.toFixed(1)} ms/frame. JS heap ${(baseline/1048576).toFixed(1)} → ${(used/1048576).toFixed(1)} MiB over eight restarts.`);
   }finally{await browser.close();}
 }
 

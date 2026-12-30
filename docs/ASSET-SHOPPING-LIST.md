@@ -10,7 +10,7 @@ The game is complete without anything on this page. Each item replaces a generat
 4. Add its file name to `assets/audio/sounds.js`. The comments there show the format.
 5. Add it to `assets/CREDITS.md` and put its licence in `assets/licenses/`.
 
-Recordings load when the game runs from a web address or a local server. If you open `index.html` directly, browsers block them and the game uses the generated sounds.
+Recordings stored as files load when the game runs from a web address or a local server. If you open `index.html` directly, browsers block them and the game uses the generated sounds.
 
 ## Engines (most useful)
 
@@ -27,7 +27,7 @@ No free, complete set turned up. The options are:
 
 - Record a car yourself, or pay for a car engine pack whose licence allows use in a published game **and** in a public code repository.
 - [Sedan engine loop, Freesound 748027](https://freesound.org/s/748027/) (CC0) can serve as one steady loop.
-- [21_6500_4062.wav by Chippy569](https://freesound.org/people/Chippy569/sounds/162522/) (CC0) is a clean 6,500 rpm recording, but its page names a real car brand. It breaks the project's "no named car brand" rule unless you decide otherwise.
+- Alpine Works already uses one CC0 recording at about 6,300 rpm, [21_6500_4062.wav by Chippy569](https://freesound.org/people/Chippy569/sounds/162522/). It came from the site's compressed preview. With a free account you can download the original for better quality.
 
 ## Other sounds (all Freesound, CC0, free account needed)
 
