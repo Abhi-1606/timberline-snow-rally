@@ -55,18 +55,6 @@
   const CAR_FRAME_STEP = 6;
   const CAR_MAX_ANGLE = 24;
   const CAR_FRAME_COUNT = 9;
-  const CAR_LIVERIES = 6;
-  let fallbackCarAtlases,webpCarAtlases;
-  // Livery sheets share the same geometry. These are the lower silhouette
-  // edge and opaque width measured in each 320 × 200 frame, from -24° to +24°.
-  const WEBP_GROUND_ROWS = [187, 187, 185, 183, 181, 183, 185, 187, 187];
-  const WEBP_BODY_WIDTHS = [251, 227, 204, 185, 178, 185, 204, 227, 251];
-  const loadAtlases = () => Array.from({ length: CAR_LIVERIES }, (_, livery) => {
-    const image = new Image();
-    image.decoding = 'async';
-    image.src = `assets/ioniq-npx1-${livery}.webp`;
-    return image;
-  });
   const winter = window.createWinterRendering();
   const audio = window.createRallyAudio();
   const viewNames = { chase:'Standard Chase', close:'Close Chase', hood:'Hood', cockpit:'Cockpit', passenger:'Passenger' };
@@ -2817,25 +2805,22 @@
   }
 
   let previewAtlas, previewKey;
+  // Without 3D, rivals use sprites drawn from the same garage cars they race.
+  const rivalAtlases=[];
   function drawCar(x, y, scale, livery, yaw, ice = true, selected=null) {
-    webpCarAtlases??=loadAtlases();
-    const image = webpCarAtlases[livery];
-    const useWebp = image?.complete &&
-      image.naturalWidth === CAR_FRAME_WIDTH * CAR_FRAME_COUNT &&
-      image.naturalHeight === CAR_FRAME_HEIGHT;
     const key=selected&&JSON.stringify(selected);
     if(key&&key!==previewKey){
       previewAtlas=window.createRallyFleet(false,selected)[0];
       previewKey=key;
     }
-    const atlas = key ? previewAtlas : useWebp ? image : (fallbackCarAtlases??=window.createRallyFleet())[livery];
+    const atlas = key ? previewAtlas : rivalAtlases[livery]??=window.createRallyFleet(false,competition.opponentVehicle(livery-1))[0];
     const angle = Math.max(-CAR_MAX_ANGLE, Math.min(CAR_MAX_ANGLE, yaw));
     const frame = Math.round((angle + CAR_MAX_ANGLE) / CAR_FRAME_STEP);
     const pixelScale = scale * .62;
     const width = CAR_FRAME_WIDTH * pixelScale;
     const height = CAR_FRAME_HEIGHT * pixelScale;
-    const groundRow = useWebp && !key ? WEBP_GROUND_ROWS[frame] : 183;
-    const shadowWidth = useWebp && !key ? WEBP_BODY_WIDTHS[frame] * pixelScale * .45 : 50 * scale;
+    const groundRow = 183;
+    const shadowWidth = 50 * scale;
     if (ice) winter.reflection(ctx, atlas, frame, x, y, width, height, player.distance, groundRow);
     winter.contact(ctx, x - 25 * scale, y + 4 * scale, 69 * scale, 15 * scale, .25);
     winter.contact(ctx, x, y - 2 * scale, shadowWidth, 10 * scale, .60);

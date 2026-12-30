@@ -524,16 +524,16 @@ window.createRallyBodywork = function ({car, paint, dark, accent, number, config
 
 // Vehicle catalogue and Canvas fallback sprites. Dimensions are in metres.
 window.createRallyFleet = function (asGeometry = false, selection = null, simple = false) {
-  const puma = { rear: -2.04, nose: 2.18, roof: 1.61, roofBack: -.91, rearGlass: -1.86, width: 1.04, wing: 1.76, lamp: 'hook', badge: 'PUMA' };
-  const i20 = { rear: -1.99, nose: 2.04, roof: 1.47, roofBack: -.88, rearGlass: -1.83, width: 1.04, wing: 1.65, lamp: 'bar', badge: 'i20 N' };
-  const yaris = { rear: -1.93, nose: 2.03, roof: 1.55, roofBack: -.54, rearGlass: -1.79, width: 1.08, wing: 1.79, lamp: 'boomerang', badge: 'GR YARIS' };
+  const wedge = { rear: -2.04, nose: 2.18, roof: 1.61, roofBack: -.91, rearGlass: -1.86, width: 1.04, wing: 1.76, lamp: 'hook', badge: 'RALLY' };
+  const hatch = { rear: -1.99, nose: 2.04, roof: 1.47, roofBack: -.88, rearGlass: -1.83, width: 1.04, wing: 1.65, lamp: 'bar', badge: 'RALLY' };
+  const compact = { rear: -1.93, nose: 2.03, roof: 1.55, roofBack: -.54, rearGlass: -1.79, width: 1.08, wing: 1.79, lamp: 'boomerang', badge: 'RALLY' };
   const entries = [
-    [i20, '#eff6ff', '#183454', '#cbff31', '04', 'HYUNDAI MOTORSPORT'],
-    [yaris, '#c2653d', '#112f50', '#ffad73', '08', 'TOYOTA'],
-    [puma, '#4849ce', '#191858', '#f6d532', '16', 'M-SPORT'],
-    [i20, '#f0f5f8', '#132c55', '#ee334a', '24', 'HYUNDAI MOTORSPORT'],
-    [yaris, '#eff2f1', '#211f28', '#f12738', '27', 'GR TOYOTA'],
-    [puma, '#657882', '#21282e', '#ee3740', '05', 'SPORT']
+    [hatch, '#eff6ff', '#183454', '#cbff31', '04', 'TIMBERLINE'],
+    [compact, '#c2653d', '#112f50', '#ffad73', '08', 'TIMBERLINE'],
+    [wedge, '#4849ce', '#191858', '#f6d532', '16', 'TIMBERLINE'],
+    [hatch, '#f0f5f8', '#132c55', '#ee334a', '24', 'TIMBERLINE'],
+    [compact, '#eff2f1', '#211f28', '#f12738', '27', 'TIMBERLINE'],
+    [wedge, '#657882', '#21282e', '#ee3740', '05', 'TIMBERLINE']
   ];
 
   const config = selection?.build;
@@ -541,10 +541,10 @@ window.createRallyFleet = function (asGeometry = false, selection = null, simple
   if (config) {
     const spec = window.rallyGarage.cars[model];
     const bodies = [
-      i20,
-      {...yaris,rear:-1.91,roofBack:-.69,frontRoof:.51,wing:1.52},
-      {...puma,rear:-2.13,roof:1.49,roofBack:-.22,frontRoof:.37,wing:1.83},
-      {...i20,rear:-2.12,roof:1.57,roofBack:-1.26,frontRoof:.52,wing:1.62}
+      hatch,
+      {...compact,rear:-1.91,roofBack:-.69,frontRoof:.51,wing:1.52},
+      {...wedge,rear:-2.13,roof:1.49,roofBack:-.22,frontRoof:.37,wing:1.83},
+      {...hatch,rear:-2.12,roof:1.57,roofBack:-1.26,frontRoof:.52,wing:1.62}
     ];
     const trim = [spec.trim,'#183b65','#687f9b','#141923','#262b37',config.paint][config.livery];
     entries.splice(0,entries.length,[bodies[model],config.paint,trim,config.accent,config.number,spec.name]);
@@ -865,6 +865,7 @@ window.createRallyFleet = function (asGeometry = false, selection = null, simple
     panel('#26323d',-rearWidth,rearWidth,wing-.07,wing+.005,rear-.27,[team,'#f0f5f6',6]);
 
     }
+    if(config)return paintByDepth(ctx,angle,shapes);
     shapes.sort((a,b) => b.depth-a.depth);
     for (const shape of shapes) {
       const [first,...rest] = shape.points;
@@ -887,6 +888,43 @@ window.createRallyFleet = function (asGeometry = false, selection = null, simple
         ctx.fillText(label,x,y);
       }
     }
+  }
+
+  // Sorting whole panels lets bodywork cover the bumper, so sprites resolve depth per pixel.
+  // Three samples in each direction smooth the edges.
+  function paintByDepth(ctx,angle,shapes){
+    const n=3,w=320*n,h=200*n,near=new Float32Array(w*h),color=new Uint32Array(w*h);
+    for(const shape of shapes){
+      const rgb=parseInt(shape.color.slice(1),16)+1;
+      const p=shape.points.map(([x,y,d])=>[x*n,y*n,1/(1+d*.10)]);
+      for(let i=2;i<p.length;i++){
+        const a=p[0],b=p[i-1],c=p[i],area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+        if(Math.abs(area)<1e-6)continue;
+        const x0=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0]))),x1=Math.min(w-1,Math.ceil(Math.max(a[0],b[0],c[0])));
+        const y0=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1]))),y1=Math.min(h-1,Math.ceil(Math.max(a[1],b[1],c[1])));
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+          const px=x+.5-a[0],py=y+.5-a[1];
+          const v=(px*(c[1]-a[1])-py*(c[0]-a[0]))/area,u=((b[0]-a[0])*py-(b[1]-a[1])*px)/area;
+          if(v<0||u<0||u+v>1)continue;
+          // Later panels win a tie, which keeps stripes and trim on top of the paint they lie on.
+          const at=y*w+x,depth=a[2]+(b[2]-a[2])*v+(c[2]-a[2])*u;
+          if(depth>near[at]-.0003){near[at]=Math.max(near[at],depth);color[at]=rgb;}
+        }
+      }
+    }
+    const image=ctx.createImageData(320,200);
+    for(let y=0;y<200;y++)for(let x=0;x<320;x++){
+      let r=0,g=0,b=0,hits=0;
+      for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+        const c=color[(y*n+j)*w+x*n+i];
+        if(!c)continue;
+        hits++;r+=c-1>>16&255;g+=c-1>>8&255;b+=c-1&255;
+      }
+      if(!hits)continue;
+      const at=(y*320+x)*4;
+      image.data[at]=r/hits;image.data[at+1]=g/hits;image.data[at+2]=b/hits;image.data[at+3]=255*hits/(n*n);
+    }
+    ctx.putImageData(image,Math.round((angle+24)/6)*320,0);
   }
 
   if (asGeometry) return entries.map(entry => renderFrame(null, 0, entry));
