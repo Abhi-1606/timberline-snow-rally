@@ -142,7 +142,7 @@ async function browser(){
     const button=(index,value)=>p.evaluate(([i,n])=>{mockPad.buttons[i].value=n;qa10.input();},[index,value]);
     const home=()=>p.evaluate(()=>qa10.goHome());
     await p.goto(url);
-    await click('academy');assert.equal(await p.locator('.academy-grid article').count(),8);
+    await click('modes');await click('academy');assert.equal(await p.locator('.academy-grid article').count(),8);
     await click('lesson-0');
     await p.keyboard.down('w');await tick(1.9);await p.keyboard.up('w');
     assert((await info()).speed>30);
@@ -167,7 +167,7 @@ async function browser(){
     await button(9,0);await button(7,.8);
     await p.evaluate(()=>{mockPad.connected=false;qa10.input();});await tick(.05);
     assert.equal((await info()).throttle,0);assert.equal((await info()).device,'keyboard');
-    await home();await click('academy');await click('lesson-6');await p.keyboard.press('r');
+    await home();await click('modes');await click('academy');await click('lesson-6');await p.keyboard.press('r');
     assert.equal((await info()).health,44);assert((await info()).engine>.3);
     await p.keyboard.down('w');await tick(1.1);await p.keyboard.up('w');
     assert.equal((await info()).screen,'academy-result');

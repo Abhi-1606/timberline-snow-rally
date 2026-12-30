@@ -155,7 +155,7 @@ async function browserTest(){
     await page.setViewportSize({width:390,height:570});
     const menu=await page.locator('.home .panel').boundingBox();
     assert(menu.y+menu.height<537&&menu.y>=0);
-    await click('academy');await click('lesson-0');
+    await click('modes');await click('academy');await click('lesson-0');
     const coach=await page.locator('#academy-coach').boundingBox();
     assert(coach.height<55);
     await page.keyboard.press('Escape');await click('confirm');await click('home');

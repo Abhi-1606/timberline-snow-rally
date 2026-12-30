@@ -2463,7 +2463,14 @@ function createTimberlineRenderer(canvas,course){
       : watchRecovery ? rescueEye
       : following ? chase.eye : add(playerPosition,add(scale(hFwd,-viewBack),[0,viewHeight,0]));
     let cinemaFocus;
-    if(special){
+    // The title screen: a slow flight down the course, away from the parked car.
+    if(frame.flyby!=null){
+      const t=frame.flyby,d=wrap(trackLength*.05+t*8.5*unitsPerMeter,trackLength),row=track(d);
+      target=surface(row,Math.sin(t*.09)*4.5,4.2+1.3*Math.sin(t*.05));
+      target[1]=Math.max(target[1],snowHeight(target,d)+2.6);
+      const ahead=track(d+30*unitsPerMeter);
+      cinemaFocus=surface(ahead,Math.sin(t*.09+.6)*1.5,1.0);
+    }else if(special){
       const anchor=studio.view==='trackside'?track(studio.anchor):playerRow;
       const side=anchor.bend<0?-1:1;
       const rig=studio.rig;
@@ -2528,7 +2535,7 @@ function createTimberlineRenderer(canvas,course){
       eye = add(eye, add(scale(viewRight, Math.sin(elapsed * 0.11) * jolt * (interior?.019:.24)),
         scale(viewUp, Math.cos(elapsed * 0.14) * jolt * (interior?.015:.18))));
     }
-    const fov = photo?.fov??(studio?.view==='trackside'?clamp(Math.atan(3.4/Math.max(1,Math.hypot(...subtract(playerPosition,eye))))*360/Math.PI,15,41):studio?.view==='low'?62:menu ? 43 : {cockpit:72,passenger:70,hood:61,close:57,chase:57}[mode]);
+    const fov = frame.flyby!=null?54:photo?.fov??(studio?.view==='trackside'?clamp(Math.atan(3.4/Math.max(1,Math.hypot(...subtract(playerPosition,eye))))*360/Math.PI,15,41):studio?.view==='low'?62:menu ? 43 : {cockpit:72,passenger:70,hood:61,close:57,chase:57}[mode]);
     const fovTarget = fov + (motion && !menu && !player.crashed ? speed*speed*(chaseView(mode) ? 5.5 : 3.5) : 0);
     cameraFov = cut || !motion ? fovTarget : hold(cameraFov,fovTarget,1-Math.exp(-6*dt));
     const zoom = 1 / Math.tan(cameraFov * Math.PI / 360);

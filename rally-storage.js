@@ -1,7 +1,7 @@
 window.rallyStorage=(()=>{
   const prefix='timberline.';
   const formats={career:[1,2],competition:[1],modePreferences:[1],garage:[1],service:[1],
-    championship:[1],ghosts:[1],driverProfile:[1],academy:[1]};
+    championship:[1],ghosts:[1],driverProfile:[1],academy:[1],daily:[1]};
   const keys=[...Object.keys(formats),'options','keys','records','championshipHistory','camera','pad'];
   const shape=(value,key)=>{
     if(key==='camera')return ['chase','close','hood','cockpit','passenger'].includes(value);

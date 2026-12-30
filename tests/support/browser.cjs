@@ -13,6 +13,8 @@ mkdirSync(folder,{recursive:true});
 const patience=software?120000:45000;
 function ready(page){
   page.setDefaultTimeout(patience);page.setDefaultNavigationTimeout(patience);
+  // The title screen opens a session once. Suites start at the menu unless the address asks for the title.
+  page.addInitScript(()=>{try{if(!/[?&]title\b/.test(location.search))sessionStorage.setItem('timberline.title','seen');}catch{}});
   const drawn=()=>page.waitForFunction(()=>document.documentElement.dataset.ready==='yes'||!document.querySelector('#game'));
   for(const name of ['goto','reload']){
     const own=page[name].bind(page);

@@ -81,7 +81,7 @@ async function verify(){
     };resize(); setupSavedRace();`);
     await page.route('**/game.js',r=>r.fulfill({contentType:'text/javascript',body:source}));
     await page.goto(pathToFileURL(process.cwd()+'/index.html').href);
-    assert((await page.locator('.edition').textContent()).includes('BUILD 19'));
+    assert.match(await page.locator('.edition').textContent(),/build 20/i);
     const result=await page.evaluate(()=>b19.switches());console.log(result);
     assert.equal(Object.keys(result).length,12);
     for(const [id,[repeat,changed]] of Object.entries(result))assert(changed>Math.max(.5,repeat*3),id+' '+repeat+' '+changed);

@@ -173,6 +173,8 @@
   let championships=Array.isArray(read('championshipHistory',[]))?
     read('championshipHistory',[]).map(competition.championship).filter(item=>item?.rounds.length===5).slice(-12):[];
   let ghostStore=competition.ghosts(read('ghosts',null));
+  const dailyRules=window.rallyDaily;
+  let dailyStore=dailyRules.validate(read('daily',null)),dailyRun=null,dailyResult=null;
   let ghost=null,legacyGhost=false,ghostSamples=[],ghostPeak=0,lapValid=true,routeViolation=false,sectorMarks=[],lapSectors=[],completedSectors=[];
   let sessionDistance=0,peakSpeed=0,eliminationAt=25000;
   let guidance=[],guideAt=0,currentTarget=Infinity,playerPace=[];
@@ -488,10 +490,11 @@
       return gallery+result+(next?button('career-race-5','Next championship round','primary'):'')+
         button('career-service','Rally Service')+button('career','Back to Career')+button('home','Main Menu');
     }
-    return gallery+result+(mode==='championship'?
+    const daily=dailyResult?'<p class="daily-note">Daily challenge · '+(dailyResult.best?(dailyResult.previous?'New best, '+formatTime(dailyRun&&dailyStore.days[dailyRun.id]?.best)+' (was '+formatTime(dailyResult.previous)+')':'First time today · '+formatTime(dailyStore.days[dailyRun?.id]?.best)):'Today\'s best stays '+formatTime(dailyResult.previous))+'</p>':'';
+    return gallery+result+daily+(mode==='championship'?
       (series?.rounds.length<5?button('series-next','Next Race','primary')+button('service','Rally Service'):button('series-screen','Championship standings','primary')):
       button('race',mode==='trial'?'Restart Time Trial':'Restart Race','primary'))+
-      (mode==='championship'?'':button('setup','Change Setup'))+button('home','Main Menu');
+      (mode==='championship'||dailyRun?'':button('setup','Change Setup'))+button('home','Main Menu');
   }
   function saveTrial(time){
     if(!lapValid||ghostSamples.length<3)return;
@@ -543,7 +546,8 @@
     setup:'M4 22V3m0 1c6-4 10 4 16 0v11c-6 4-10-4-16 0M9 3v11m6-9v11M4 9c6-4 10 4 16 0',
     settings:'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10M8 4h4v4H8zM14 10h4v4h-4zM7 16h4v4H7z',
     help:'M2 5q5-2 10 1 5-3 10-1v15q-5-2-10 0-5-2-10 0zM12 6v14',
-    records:'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 2v6m-5 1h10'
+    records:'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 2v6m-5 1h10',
+    credits:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm3 6.5a3.5 3.5 0 1 0 0 5'
   };
   const button=(id,label,kind='')=>`<button data-go="${id}" class="${kind}">${icons[id]?`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[id]}"/></svg>`:''}${label}</button>`;
   const back=()=>button('back',state==='paused'?'Back to pause':'Return to main menu','back');
@@ -671,6 +675,7 @@
   }
   let orbitDrag = null;
   ui.start.addEventListener('pointerdown',event=>{
+    if(screen==='title'){event.preventDefault();leaveTitle();return;}
     if(screen!=='garage'||!event.target.matches('.orbit-zone'))return;
     orbitDrag={id:event.pointerId,x:event.clientX};
     ui.start.setPointerCapture(event.pointerId);
@@ -760,8 +765,67 @@
     return raceWeather;
   }
   function modeScreen(){
-    return '<div class="mode-list">'+competition.modes.map(([id,title,description])=>
-      `<button data-go="mode-${id}"><strong>${title}</strong><span>${description}</span></button>`).join('')+'</div>'+back();
+    const today=dailyToday(),best=dailyStore.days[today.id]?.best;
+    const extra=[['academy','Driving Academy','Seven short lessons, from the first corner to a damaged car.'],
+      ['daily','Daily challenge',dailyLabel(today)+(best?' · Today\'s best '+formatTime(best):'')]];
+    return '<div class="mode-list">'+[...competition.modes.map(([id,title,description])=>['mode-'+id,title,description]),...extra].map(([id,title,description])=>
+      `<button data-go="${id}"><strong>${title}</strong><span>${description}</span></button>`).join('')+'</div>'+back();
+  }
+  // The same track, car and conditions for everyone today.
+  const dailyToday=()=>dailyRules.forDate(new Date(),{tracks:trackData.courses.length,cars:garage.cars.length,weathers:5,times:trackData.daylight.length});
+  const dailyLabel=today=>trackData.courses[today.track].name+' · '+garage.cars[today.car].name+' · '+weatherLabels[today.weather]+' · '+timeLabels[today.day];
+  function startDaily(){
+    const today=dailyToday();
+    dailyRun={...today,car:today.car,previousCar:garageSave.selected};dailyResult=null;
+    mode='trial';garageSave.selected=today.car;selectTrack(today.track);
+    weatherMode=today.weather;dayMode=today.day;syncEnvironment();
+    startRace();
+  }
+  function endDaily(){
+    if(!dailyRun)return;
+    garageSave.selected=dailyRun.previousCar;dailyRun=null;
+    setupSavedRace();
+  }
+  // What "Continue" picks up: a career, a championship, or the kind of race driven last.
+  function continueTarget(){
+    if(storage.writable()&&career.attempt>0){
+      const next=careerRules.events.find((event,i)=>!career.scores[i].completed);
+      return {go:'career',title:'Career',detail:(career.profile.name)+' · '+(next?next.name:'Every event complete')};
+    }
+    if(series&&series.rounds.length<5)return {go:'mode-championship',title:'Championship',detail:'Round '+(series.rounds.length+1)+' of 5 · '+trackData.courses[series.rounds.length].name};
+    return {go:'setup',title:records.length?'Quick Race':'First race',detail:course.name+' · '+TOTAL_LAPS+(TOTAL_LAPS===1?' lap':' laps')};
+  }
+  function homePage(){
+    const next=continueTarget(),today=dailyToday(),best=dailyStore.days[today.id]?.best;
+    const conditions=weatherLabels[weatherMode]+' · '+timeLabels[dayMode];
+    const car=garage.cars[garageSave.selected];
+    return `<div class="brand"><h1>TIMBER<span>LINE</span></h1><div class="series"><i></i>Snow Rally</div></div>
+      <div class="home-main">
+        <button data-go="setup" class="race">Race<span>${text(course.name)} · ${TOTAL_LAPS} ${TOTAL_LAPS===1?'lap':'laps'}</span></button>
+        <div class="home-row">${button('career','Career')+button('modes','Modes')+button('garage','Garage')}</div>
+        <div class="home-cards">
+          <button data-go="continue" class="card" data-card="continue"><small>Continue</small><strong>${text(next.title)}</strong><span>${text(next.detail)}</span></button>
+          <button data-go="daily" class="card" data-card="daily"><small>Daily challenge</small><strong>${trackData.courses[today.track].name}</strong>
+            <span>${garage.cars[today.car].name} · ${weatherLabels[today.weather]}${best?' · Best '+formatTime(best):''}</span></button>
+        </div>
+      </div>
+      <section class="home-car" aria-label="Selected car">
+        <button data-go="car-prev" class="arrow" aria-label="Previous car">‹</button>
+        <div><small>#${text(build().number)} · ${car.description}</small><strong>${car.name}</strong><span>${course.name} · ${conditions}</span></div>
+        <button data-go="car-next" class="arrow" aria-label="Next car">›</button>
+      </section>
+      <nav class="corner" aria-label="More">${[['settings','Settings'],['help','How to Play'],['records','Records'],['credits','Credits']].map(([id,label])=>
+        `<button data-go="${id}" class="icon" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[id]}"/></svg></button>`).join('')}</nav>
+      <div class="edition">Early access &nbsp;/&nbsp; Build 20</div>
+      ${scene3D?.ready?'':'<p class="renderer-note">Simplified Canvas renderer active · WebGL unavailable</p>'}`;
+  }
+  function creditsPage(){
+    return `<div class="credits">
+      <p>Timberline is made with its own engine, physics, cars, tracks and sounds.</p>
+      <h3>Sound</h3><p>One engine loop is "21_6500_4062.wav" by Chippy569 (Freesound 162522), CC0 1.0. Every other sound is made by the game's code.</p>
+      <h3>Fonts</h3><p>Barlow Condensed and Inter, both under the SIL Open Font License.</p>
+      <h3>Cars, tracks and pictures</h3><p>Designed in the game's own code. No real car, brand or logo is used.</p>
+      <p>The full list, with licences, is in assets/CREDITS.md.</p></div>`+back();
   }
   function championshipScreen(){
     const round=series?.rounds.length??0;
@@ -1050,11 +1114,10 @@
     ui.start.className='screen active '+name+(name==='career'&&careerTab==='service'&&storage.writable()?' career-service-screen':'');
     const titles={career:'Career',academy:'Driving Academy','academy-result':'Lesson complete','test-settings':'Test Conditions','import-confirm':'Import backup?',garage:'Garage','garage-confirm':'Reset customization?',modes:'Race modes',setup:modeName(),retirement:'Retirement',service:'Rally service',standings:'Live standings',library:'Replay library',telemetry:'Race telemetry','delete-replay':'Delete replay?','assists-screen':'Driving assists','series-screen':'Championship',settings:'Settings',help:'How to play',records:'Personal records',pause:'Race paused',confirm:'Leave race?',results:player.retired?'Retirement':'Race results'};
     const pages={
-      home:()=>`<div class="brand"><h1>TIMBER<span>LINE</span></h1><div class="series"><i></i>Snow Rally</div></div>
-        <div class="choices">${button('setup','Quick Race','primary')+button('career','Career')+button('academy','Driving Academy')+button('modes','Race Modes')+button('garage','Garage')+button('settings','Settings')+button('help','How to Play')+button('records','Personal Records')}</div>
-        <div class="edition">EARLY ACCESS &nbsp; / &nbsp; BUILD 19</div>
-        ${scene3D?.ready?'':'<p>Simplified Canvas renderer active · WebGL unavailable</p>'}
-        <aside><small>${course.name}</small><strong>${vehicleLabel(garageSave.selected,build().number)}</strong></aside>`,
+      home:homePage,
+      title:()=>`<div class="brand"><h1>TIMBER<span>LINE</span></h1><div class="series"><i></i>Snow Rally</div></div>
+        <p class="title-prompt">${matchMedia('(pointer: coarse)').matches?'Tap to start':'Press any key'}</p>`,
+      credits:creditsPage,
       setup:raceSetup,
       career:()=>storage.writable()?window.rallyCareerUI.page(career,careerTab,careerPart,careerNotice||storage.status()):
         '<p role="status">'+storage.status()+'</p>'+button('save-data','Open Save Data','primary')+button('home','Main Menu'),
@@ -1086,7 +1149,7 @@
       retirement:()=>'<h3>DNF</h3><p role="status">Car recovered. Finalizing the standings.</p>',
       results:resultsPage
     };
-    ui.start.innerHTML=`<div class="panel">${home?'':`<small>Timberline &nbsp; / &nbsp; Snow Rally</small><h2>${titles[name]}</h2>`}${pages[name]()}</div>`;
+    ui.start.innerHTML=`<div class="panel">${home||name==='title'?'':`<small>Timberline &nbsp; / &nbsp; Snow Rally</small><h2>${titles[name]}</h2>`}${pages[name]()}</div>`;
     if(name==='settings'&&tab==='Graphics'){
       const q=$('[data-option=quality]');
       if(!presets.some(p=>Object.keys(p).every(k=>p[k]===options[k]))){
@@ -1094,6 +1157,7 @@
       }
     }
     if(name==='telemetry')studioUI.drawChart(ui.start,telemetryRecord,comparableLap(telemetryRecord));
+    focus??=name==='home'?'setup':undefined;
     const initial=focus&&ui.start.querySelector(`[data-go="${focus}"],[data-option="${focus}"]`);
     (initial&&!initial.disabled?initial:ui.start.querySelector('button:not(:disabled),select'))?.focus({preventScroll:!initial});
   }
@@ -1142,8 +1206,9 @@
     else if(screen!=='results'&&screen!=='home')show(state==='paused'?'pause':'home');
   }
   ui.start.onclick=async e=>{
-    const id=e.target.closest('button')?.dataset.go;
+    let id=e.target.closest('button')?.dataset.go;
     if(!id)return;
+    if(id==='continue')id=continueTarget().go;
     audio.unlock(player?.vehicle?.index??0);audio.beep(false,true);
     if(id==='save-data'){pendingImport=null;tab='Save Data';return show('settings','tab-Save Data');}
     if(id==='export-save')return downloadSave();
@@ -1153,6 +1218,13 @@
       return show('settings','pad-defaults');
     }
     if(id==='academy'){return academyRun?exitAcademy():show('academy');}
+    if(id==='daily')return startDaily();
+    if(id==='credits')return show('credits');
+    if(id==='car-prev'||id==='car-next'){
+      const count=garage.cars.length;
+      garageSave.selected=(garageSave.selected+(id==='car-next'?1:count-1))%count;
+      saveGarage();resetRace();return show('home',id);
+    }
     if(id==='vehicle-test')return startVehicleTest();
     if(id==='test-settings')return showTestSetup();
     if(id==='test-start')return startControlledTest();
@@ -1244,6 +1316,7 @@
     if(id==='back')return backScreen();
     if(id==='home'){
       if(screen==='confirm')saveAbandonment();
+      endDaily();
       state='menu';
       if(mode==='career'||academyRun||testActive){academyRun=null;testActive=false;testSurface=null;mode='quick';setupSavedRace();}
       resetRace();
@@ -1626,6 +1699,7 @@
     const previous=records.filter(compatible).flatMap(r=>r.times);
     const pb=mode==='career'?careerReward?.improved:mode!=='elimination'&&scored&&Number.isFinite(best)&&(!previous.length||best<Math.min(...previous));
     if(scored&&mode==='trial')saveTrial(total);
+    if(scored&&dailyRun&&course===trackData.courses[dailyRun.track]&&player.vehicle.index===dailyRun.car&&weatherMode===dailyRun.weather&&dayMode===dailyRun.day){dailyResult=dailyRules.record(dailyStore,dailyRun.id,total);save('daily',dailyStore);}
     const endStatus=player.crashed||player.retired?'DNF':player.eliminatedAt!=null?'Eliminated':scored?'Finished':'Invalid';
     if(endStatus!=='Finished'&&mode!=='practice')raceEvent('result',endStatus);
     const finalReplay=completeRecording(mode==='practice'?'Practice':endStatus,position,pb);
@@ -3243,7 +3317,7 @@
       do{update(STEP);}while(state==='classifying'&&performance.now()<deadline);
     }
     tuneResolution(now,period);
-    const menuPreview=Boolean(screen)&&!screen.startsWith('garage')&&screen!=='service'&&!recovery;
+    const menuPreview=Boolean(screen)&&!screen.startsWith('garage')&&screen!=='service'&&screen!=='title'&&!recovery;
     if(menuPreview&&now-lastMenuFrame<(reducedMotion()?220:82)){requestAnimationFrame(loop);return;}
     lastMenuFrame=now;
     const steering = player.steer;
@@ -3264,7 +3338,7 @@
     const smooth=state==='racing',exactElapsed=elapsed;
     if(smooth)showBetween(pacing.alpha);
     const active = scene3D?.render({
-      options,now,renderScale,day:trackData.daylight[dayMode],conditions:weatherNow,intro,showcase,shake,ghost:ghostPose(),guidance,garage:screen.startsWith("garage")||screen==='service'?orbit:null,serviceCondition:screen==='service'?activeServiceBook().cars[garageSave.selected].condition:null,
+      options,now,renderScale,day:trackData.daylight[dayMode],flyby:screen==='title'&&!reducedMotion()?(now-titleSince)/1000:null,conditions:weatherNow,intro,showcase,shake,ghost:ghostPose(),guidance,garage:screen.startsWith("garage")||screen==='service'?orbit:null,serviceCondition:screen==='service'?activeServiceBook().cars[garageSave.selected].condition:null,
       player,racers,recovery,roadState,testActive,testSurface,flame:audio.flame,state:showcase?'menu':state,motion:!reducedMotion(),width:W,height:H,
       calling:elapsed<callingUntil,dt:state === 'paused' ? 0 : dt, elapsed, camera, steering
     }) ?? false;
@@ -3398,6 +3472,7 @@
     if(frame.active&&!keyboard.size&&!touchButtons.size&&!wheelInput)useInput('controller');
     if(screen){
       padInput={};
+      if(screen==='title'){if(frame.menu&&Object.values(frame.menu).some(Boolean))leaveTitle();return;}
       if(frame.menu?.pause&&screen==='pause')return driveAction('pause');
       if(frame.menu?.back)return backScreen();
       if(frame.menu?.next||frame.menu?.prev)return menuMove(frame.menu.next?1:-1);
@@ -3420,6 +3495,7 @@
     if(e.metaKey||e.altKey||e.ctrlKey)return;
     if(!capture&&!(screen&&key==='escape')&&e.target.closest?.('input,select,textarea,[contenteditable]'))return;
     useInput('keyboard');
+    if(screen==='title'){e.preventDefault();if(!e.repeat)leaveTitle();return;}
     if(screen){
       if(!e.repeat)menuKey(e,key);
       else if(key===' '||key==='enter')e.preventDefault();
@@ -3550,6 +3626,15 @@
   sceneCanvas.addEventListener('webglcontextlost',refreshContext);
   sceneCanvas.addEventListener('webglcontextrestored',refreshContext);
   reduceMotion.addEventListener?.('change',()=>{document.documentElement.dataset.motion=reducedMotion()?'off':'on';overlayReady=false;});
+  // The title screen opens a session once; after that the game goes straight to the menu.
+  let titleSince=0;
+  const titleKey='timberline.title';
+  function titleWanted(){try{return sessionStorage.getItem(titleKey)!=='seen';}catch(error){window.rallyLog.quiet('title',error);return false;}}
+  function leaveTitle(){
+    try{sessionStorage.setItem(titleKey,'seen');}catch(error){window.rallyLog.quiet('title',error);}
+    audio.unlock(player?.vehicle?.index??0);audio.beep(false,true);
+    show('home','setup');
+  }
   // The world and the first engine are built in stages behind the loading screen.
   async function startUp(){
     const box=$('#loading'),bar=box.querySelector('progress'),note=box.querySelector('[role=status]');
@@ -3585,7 +3670,8 @@
       report('sounds',sound.done/Math.max(1,sound.total));await breathe();
     }
     report('sounds',1);
-    syncEnvironment(); resetRace(); apply();show("home");
+    syncEnvironment(); resetRace(); apply();
+    show(titleWanted()?'title':'home');titleSince=performance.now();
     box.hidden=true;
     // Marks the first drawn frame, so tests and tools know the menu is ready to use.
     requestAnimationFrame(now=>{loop(now);document.documentElement.dataset.ready='yes';});

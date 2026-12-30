@@ -17,6 +17,10 @@
 - **Looking around.** The mouse, a drag or the right stick turns the hood view by 10 degrees and the cockpit view by 90, then it returns to the road. "Return to centre speed" sets how fast.
 - **Replay cameras.** Close Chase is gone because it was Chase moved one metre. Low angle now sits low behind the wheel, Free stays with the car and Trackside zooms in on distant cars.
 - **Loading screen.** The game shows its progress through terrain, forest, models and sounds. The chosen car's engine is ready before the menu opens.
+- **Title screen.** The game opens on its name over a slow drive along the track. Any key, a tap or a controller button starts it. It shows once per session, and reduced motion keeps the picture still.
+- **Main menu.** One large Race button, then Career, Modes and Garage. Continue picks up your career, championship or last kind of race. Corner icons open Settings, How to Play, Records and Credits. The selected car is shown large, with arrows to change it.
+- **Daily challenge.** One Time Trial a day, with the same track, car, weather and time of day for everyone, chosen from the date. Your best time each day is kept for 30 days. It is on the menu and in Modes.
+- **Same layout everywhere.** Every menu screen lines up with the main menu and uses one of three widths. Small print is larger. Start Race, Back and Restore defaults stay in view on long screens. The selected Settings tab is readable again. The Driving Academy is now under Modes.
 - **Small fixes.** The driving hint reads "Space · Handbrake · R · Reset" again. Text from saves, backups and replays is always shown as text. Errors the game recovers from are reported when you develop locally (or add ?dev to the address) and stay quiet for players.
 - **Engine sound.** Each car has its own engine, built from cylinder pulses, exhaust pipe and silencer, at six engine speeds on and off the throttle. Alpine Works includes one real recording near the top of its range. The revs react to wheelspin, gear changes, the rev limiter and the pedal on the start grid.
 - **Turbo and exhaust.** Cars spool, blow off and crackle when you lift. Pops light small flames at the exhaust.
