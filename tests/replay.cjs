@@ -26,6 +26,7 @@ const hook=`window.qaReplay={
       return {state,events:latestReplay?.events.filter(e=>e.type!=='offroad').length,duration:latestReplay?.meta.duration,track:course.name};
     },
     get record(){return studio.replay;},
+    get rig(){return {...studio.rig};},
     pose(){return {view:studioFrame?.studio.view,target:studioFrame?.player.id,display:studioFrame?.elapsed,active:studio.active,mode:studio.photo?'photo':'replay'};},
   };
   resize(); setupSavedRace();`;
@@ -144,6 +145,37 @@ const source=fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRa
     await page.waitForFunction(t=>Math.abs(qaReplay.pose().display-t)<40,event0);
     await act('pop-more').click();await act('photo').click();
     await page.waitForFunction(()=>qaReplay.pose().mode==='photo');
+    // Photo Mode: three sliders, a colour list and a big button; the rest waits under "Advanced".
+    const visible=()=>page.evaluate(()=>[...document.querySelectorAll('#studio [data-rig]')].filter(e=>e.checkVisibility()).map(e=>e.dataset.rig));
+    assert.deepEqual(await visible(),['distance','pitch','fov']);
+    assert.equal(await page.locator('#studio .photo-colors [role=radio]').count(),4);
+    assert.equal(await page.locator('#studio select').count(),0);
+    const take=await page.locator('#studio .photo-take').boundingBox();
+    assert(take.height>=48,'Take photo is the largest button');
+    if(shots)await page.screenshot({path:path.join(shots,'photo-wide.jpg'),type:'jpeg',quality:82});
+    await page.locator('#studio .photo-advanced summary').click();
+    const advanced=await visible();
+    for(const key of ['roll','exposure','contrast','hud','grid'])assert(advanced.includes(key),key);
+    await act('tone-2').click();
+    assert.equal(await page.locator('#studio [data-tone="2"]').getAttribute('aria-checked'),'true');
+    assert.equal((await page.evaluate(()=>qaReplay.rig)).tone,2);
+    // Drag orbits, the wheel zooms, and their sliders follow.
+    const before=await page.evaluate(()=>qaReplay.rig);
+    await page.mouse.move(400,300);await page.mouse.down();await page.mouse.move(470,340,{steps:4});await page.mouse.up();
+    await page.mouse.move(400,300);await page.mouse.wheel(0,300);
+    const after=await page.evaluate(()=>qaReplay.rig);
+    assert.notEqual(after.yaw,before.yaw);assert(after.pitch>before.pitch);assert(after.distance>before.distance);
+    assert.equal(Number(await page.locator('#studio [data-rig=distance]').inputValue()).toFixed(1),after.distance.toFixed(1));
+    await page.keyboard.press('h');
+    assert.equal(await page.locator('#studio .photo-panel').isHidden(),true,'H hides the panel');
+    await page.keyboard.press('h');
+    const [png]=await Promise.all([page.waitForEvent('download'),page.locator('#studio .photo-take').click()]);
+    assert.match(png.suggestedFilename(),/\.png$/);
+    await page.setViewportSize({width:390,height:844});await page.drawn(2);
+    const sheet=await page.locator('#studio .photo-panel').boundingBox();
+    assert(sheet.x>=0&&sheet.x+sheet.width<=390&&sheet.y+sheet.height<=844&&sheet.height<=844*.5,'phone sheet '+JSON.stringify(sheet));
+    if(shots)await page.screenshot({path:path.join(shots,'photo-390.jpg'),type:'jpeg',quality:82});
+    await page.setViewportSize({width:1280,height:720});
     await act('exit').click();
     await page.waitForFunction(()=>qaReplay.pose().mode==='replay'&&qaReplay.pose().active);
     assert(await act('pop-camera').isVisible(),'back from Photo Mode to the replay');

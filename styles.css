@@ -843,3 +843,38 @@ h2,h3{letter-spacing:0}
   .replay-hints{display:none}
 }
 @media (prefers-reduced-motion:reduce){.replay-ui>*{transition:none}}
+
+/* ---- Build 20 Photo Mode: a narrow panel on the right; the picture stays free. ---- */
+.photo-panel{position:absolute;top:calc(var(--host-top,0px) + 14px);right:clamp(10px,2vw,28px);bottom:auto;width:min(300px,calc(100% - 20px));
+  max-height:calc(100% - var(--host-top,0px) - var(--host-bottom,0px) - 28px);overflow:auto;overscroll-behavior:contain;cursor:auto;
+  display:grid;gap:12px;padding:14px 16px 16px;background:#06131cf0;border:1px solid #8eabb560;border-top:3px solid var(--lime);border-radius:4px;
+  font:600 14px/1.25 Inter,system-ui;box-shadow:0 18px 44px #0007}
+#studio.bare .photo-panel{display:none}
+.photo-panel header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.photo-panel header strong{color:var(--lime);font:italic 900 24px/1 var(--display);text-transform:uppercase}
+.photo-panel button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;color:#f4fbff;background:#1d3140;
+  border:1px solid #8eabb560;border-radius:4px;font:700 14px Inter;text-transform:none;letter-spacing:0}
+.photo-panel button:hover,.photo-panel button:focus-visible{background:#2c4658}
+.photo-main,.photo-settings{display:grid;gap:10px}
+.photo-panel label{display:grid;gap:4px;font:600 13px Inter;color:#dce9ef}
+.photo-panel input[type=range]{width:100%;margin:0;accent-color:var(--lime)}
+.photo-panel label.photo-check{display:flex;align-items:center;gap:8px}
+.photo-colors{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.photo-colors button{min-height:36px;font-size:13px}
+.photo-colors [aria-checked=true]{border-color:var(--lime);color:var(--lime);background:#16281f}
+.photo-advanced summary{cursor:pointer;font:700 13px Inter;letter-spacing:.1em;text-transform:uppercase;color:#b9cbd4;padding:4px 0}
+.photo-advanced[open] summary{margin-bottom:8px}
+.photo-panel .photo-take{min-height:56px;background:var(--lime);color:#0c161f;border:0;font:italic 900 24px/1 var(--display);text-transform:uppercase}
+.photo-panel .photo-take:hover,.photo-panel .photo-take:focus-visible{background:#e4ff78}
+.photo-panel small{font:500 12px/1.4 Inter;color:#a9bdc7}
+.photo-panel output:empty{display:none}
+.photo-note{margin:0;font:500 13px Inter;color:#c4d4de}
+@media (max-width:640px){
+  .photo-panel{top:auto;bottom:calc(var(--host-bottom,0px) + 8px);left:8px;right:8px;width:auto;max-height:46vh;max-height:46svh;gap:9px;padding:10px 12px 12px}
+  .photo-colors{grid-template-columns:repeat(4,1fr)}.photo-colors button{padding:0 4px;font-size:12px}
+  .photo-panel small{display:none}
+  .photo-panel .photo-take{min-height:48px}
+}
+.photo-panel small{text-transform:none;letter-spacing:0}
+.photo-panel .photo-take{position:sticky;bottom:0;z-index:1;box-shadow:0 -10px 14px #06131cf0}
+.photo-panel .photo-settings{grid-template-columns:1fr}

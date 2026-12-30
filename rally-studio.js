@@ -27,7 +27,7 @@ window.rallyStudio=(()=>{
     const keys=new Set();
     let record=null, reader=null, mode='', playback=false, time=0,speed=1,target=0,view='chase',dirty=true;
     let rig=preset(),drag=null,shotAnchor=0,shotKey='',lastTime=0,keepReplay=false,replayBeforePhoto=false,webgl=true,hasDepth=false;
-    let info={},pop='',stirred=0,bare=false;
+    let info={},pop='',stirred=0,bare=false,advanced=false;
     const setDirty=()=>{dirty=true;};
     const clips=()=>record?.events.filter(event=>event.type!=='offroad').slice(0,250)??[];
     const viewName=id=>views.find(([key])=>key===id)?.[1]??id;
@@ -82,24 +82,28 @@ window.rallyStudio=(()=>{
       if(seen||!hints)return;
       hints.hidden=false;setTimeout(()=>{hints.hidden=true;},6000);
     }
+    // Photo Mode: drag to orbit, wheel to zoom, three sliders, a colour list and one big button.
+    // Everything finer sits under "Advanced", closed until asked for.
     function photoPanel(){
-      const title='Photo Mode';
-      element.innerHTML='<div class="studio-toolbar"><header><strong>'+title+'</strong><span data-studio-progress></span>'+
-        btn('exit',keepReplay?'Back to replay':'Exit')+'</header>'+
-        '<div class="studio-actions">'+btn('capture','Download PNG')+btn('reset','Reset camera')+
-          '<label><input type="checkbox" data-rig="hud"> HUD</label><label><input type="checkbox" data-rig="grid"> Thirds grid</label></div>'+
-          '<div class="photo-settings">'+(webgl?
-            range('yaw','Orbit',-3.14,3.14,.01,rig.yaw)+range('pitch','Tilt',-.35,1.35,.01,rig.pitch)+
-            range('distance','Zoom',2.8,44,.1,rig.distance)+range('roll','Roll',-.7,.7,.01,rig.roll)+
-            range('fov','Field of view',24,100,1,rig.fov):'')+
+      const tones=[[0,'Natural'],[1,'Cold alpine'],[2,'Warm film'],[3,'Monochrome']];
+      const check=(key,name)=>'<label class="photo-check"><input type="checkbox" data-rig="'+key+'"'+(rig[key]?' checked':'')+'> '+name+'</label>';
+      element.innerHTML='<div class="photo-panel" role="region" aria-label="Photo Mode">'+
+        '<header><strong>Photo Mode</strong>'+btn('exit',keepReplay?'Back to replay':'Close')+'</header>'+
+        (webgl?'<div class="photo-main">'+range('distance','Zoom',2.8,44,.1,rig.distance)+range('pitch','Tilt',-.35,1.35,.01,rig.pitch)+
+          range('fov','Field of view',24,100,1,rig.fov)+'</div>':'<p class="photo-note">Only the colour, exposure and contrast change without WebGL.</p>')+
+        '<div class="photo-colors" role="radiogroup" aria-label="Color">'+tones.map(([id,name])=>
+          '<button type="button" role="radio" aria-checked="'+(rig.tone===id)+'" data-studio="tone-'+id+'" data-tone="'+id+'">'+name+'</button>').join('')+'</div>'+
+        '<details class="photo-advanced"'+(advanced?' open':'')+'><summary>Advanced</summary><div class="photo-settings">'+
+          (webgl?range('roll','Roll',-.7,.7,.01,rig.roll):'')+
           range('exposure','Exposure',-2,2,.05,rig.exposure)+range('contrast','Contrast',.55,1.65,.05,rig.contrast)+
           (hasDepth?range('focus','Focus distance',2,50,.5,rig.focus)+range('blur','Depth of field',0,1,.05,rig.blur):'')+
-          viewSelect('tone',[[0,'Natural'],[1,'Cold alpine'],[2,'Warm film'],[3,'Monochrome']],'Color')+'</div>'+
-          '<small>'+(webgl?'Drag to orbit · Wheel to zoom · WASD to pan · Q / E to lower or raise':'PNG includes the available rendered view')+'</small>'+
-        '<output data-studio-status role="status"></output></div><div class="studio-grid" hidden></div>';
-      const set=(query,value)=>{const input=element.querySelector(query);if(input)input.value=String(value);};
-      set('[data-studio-select=camera]',view);set('[data-studio-select=tone]',rig.tone);
-      element.querySelector('[data-studio=exit]').focus({preventScroll:true});
+          check('hud','Race HUD')+check('grid','Thirds grid')+btn('reset','Reset camera')+'</div></details>'+
+        '<button type="button" class="photo-take" data-studio="capture">Take photo</button>'+
+        '<small>'+(webgl?'Drag to orbit · Wheel to zoom · WASD to move · Q / E lower or raise · H hides this panel':'H hides this panel')+'</small>'+
+        '<output data-studio-status role="status"></output></div><div class="studio-grid"'+(rig.grid?'':' hidden')+'></div>';
+      element.classList.toggle('bare',bare);
+      element.querySelector('.photo-advanced').addEventListener('toggle',event=>{advanced=event.target.open;});
+      element.querySelector('.photo-take').focus({preventScroll:true});
     }
     function sync(frame,source){
       const el=element.querySelector('[data-studio-progress]');
@@ -127,12 +131,12 @@ window.rallyStudio=(()=>{
       rig=preset();shotKey='';webgl=gl;hasDepth=depth;element.hidden=false;panel();
     }
     function beginPhoto(gl,depth){
-      keepReplay=Boolean(record);replayBeforePhoto=playback;playback=false;mode='photo';rig=preset();
+      keepReplay=Boolean(record);replayBeforePhoto=playback;playback=false;mode='photo';rig=preset();bare=false;
       webgl=gl;hasDepth=depth;element.hidden=false;panel();
     }
     function close(){
       if(mode==='photo'&&keepReplay){
-        mode='replay';playback=replayBeforePhoto;rig=preset();keys.clear();pop='';panel();return false;
+        mode='replay';playback=replayBeforePhoto;rig=preset();keys.clear();pop='';bare=false;panel();return false;
       }
       pop='';bare=false;element.classList.remove('idle','bare');
       mode='';record=null;reader=null;drag=null;keys.clear();element.hidden=true;
@@ -158,6 +162,10 @@ window.rallyStudio=(()=>{
       if(action==='frame-back'||action==='frame-next')go(reader.step(time,action==='frame-back'?-1:1));
       if(action.startsWith('event-'))go(clips()[Number(action.slice(6))].t);
       if(action==='reset'){rig=preset();panel();}
+      if(action.startsWith('tone-')){
+        rig.tone=Number(action.slice(5));
+        for(const node of element.querySelectorAll('[data-tone]'))node.setAttribute('aria-checked',String(Number(node.dataset.tone)===rig.tone));
+      }
       if(action==='capture')actions.capture();
       if(action==='save'){
         try{await replay.put(record,true,record.meta.label);status('Replay saved in this browser.');}
@@ -210,12 +218,14 @@ window.rallyStudio=(()=>{
       if(!drag)return;
       rig.yaw=((rig.yaw-(event.clientX-drag[0])*.009+Math.PI*3)%(Math.PI*2))-Math.PI;
       rig.pitch=clamp(rig.pitch+(event.clientY-drag[1])*.008,-.35,1.35);
-      drag=[event.clientX,event.clientY];setDirty();
+      drag=[event.clientX,event.clientY];showRig('pitch');setDirty();
     });
+    // Keep a slider in step when the mouse moves the camera.
+    function showRig(key){const input=element.querySelector('[data-rig="'+key+'"]');if(input)input.value=String(rig[key]);}
     element.addEventListener('lostpointercapture',()=>drag=null);
     element.addEventListener('wheel',event=>{
       if(event.target!==element||!webgl||mode!=='photo'&&view!=='free')return;
-      event.preventDefault();rig.distance=clamp(rig.distance*Math.exp(event.deltaY*.001),2.8,44);setDirty();
+      event.preventDefault();rig.distance=clamp(rig.distance*Math.exp(event.deltaY*.001),2.8,44);showRig('distance');setDirty();
     },{passive:false});
     function key(event,held){
       if(!mode||event.target.closest?.('input:not([type=range]),select,textarea'))return false;
@@ -242,6 +252,7 @@ window.rallyStudio=(()=>{
         if(k==='h'){bare=!bare;element.classList.toggle('bare',bare);return true;}
         if(event.target.closest?.('input[type=range]')&&['arrowup','arrowdown','home','end','pageup','pagedown'].includes(k))return false;
       }
+      if(mode==='photo'&&held&&k==='h'&&!event.target.closest?.('input:not([type=range])')){bare=!bare;element.classList.toggle('bare',bare);return true;}
       if(event.target.closest?.('input'))return false;
       if(!['w','a','s','d','q','e'].includes(k)||mode!=='photo'&&view!=='free')return false;
       if(held)keys.add(k);else keys.delete(k);

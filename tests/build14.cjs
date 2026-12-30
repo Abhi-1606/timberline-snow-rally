@@ -127,7 +127,7 @@ async function browser(){
     await p.locator('#pause-btn').click();
     const frozen=await p.evaluate(()=>qa14.snapshot());
     await button('photo-mode').click();
-    await p.locator('[data-rig=yaw]').fill('0.8');
+    await p.locator('[data-rig=pitch]').fill('0.8');
     await p.drawn(20);
     await action('exit').click();
     assert.deepEqual(await p.evaluate(()=>qa14.snapshot()),frozen);
@@ -154,9 +154,10 @@ async function browser(){
     await p.waitForFunction(()=>qa14.replayPose().display>110);
     await action('play').click();
     await action('pop-more').click();await action('photo').click();
+    await p.locator('.photo-advanced summary').click();
     if(await p.locator('[data-rig=blur]').count())await p.locator('[data-rig=blur]').fill('0.6');
     await p.locator('[data-rig=exposure]').fill('0.45');
-    await p.locator('[data-studio-select=tone]').selectOption('3');
+    await action('tone-3').click();
     const [png]=await Promise.all([p.waitForEvent('download'),action('capture').click()]);
     await png.saveAs(shot('timberline14-test-export.png'));
     const bytes=fs.readFileSync(shot('timberline14-test-export.png'));
