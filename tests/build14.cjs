@@ -1,3 +1,4 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -46,7 +47,7 @@ function logic(){
 
 async function browser(){
   const {chromium}=require('playwright');
-  const b=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+  const b=await chromium.launch({args:browserArgs});
   try{
     const p=await b.newPage({viewport:{width:960,height:600},reducedMotion:'reduce',acceptDownloads:true});
     const errors=[],glWarnings=[];
@@ -159,8 +160,8 @@ async function browser(){
     await p.locator('[data-rig=exposure]').fill('0.45');
     await p.locator('[data-studio-select=tone]').selectOption('3');
     const [png]=await Promise.all([p.waitForEvent('download'),action('capture').click()]);
-    await png.saveAs('/private/tmp/timberline14-test-export.png');
-    const bytes=fs.readFileSync('/private/tmp/timberline14-test-export.png');
+    await png.saveAs(shot('timberline14-test-export.png'));
+    const bytes=fs.readFileSync(shot('timberline14-test-export.png'));
     assert.equal(bytes.readUInt32BE(0),0x89504e47);
     assert(bytes.readUInt32BE(16)>1400&&bytes.length>60000);
     await action('exit').click();

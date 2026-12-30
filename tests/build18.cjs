@@ -1,10 +1,11 @@
+const {args:browserArgs}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 
 async function verify(){
- const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+ const browser=await chromium.launch({args:browserArgs});
  try{
   const page=await browser.newPage({viewport:{width:960,height:600}});
   const errors=[];

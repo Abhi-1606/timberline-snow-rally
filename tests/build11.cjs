@@ -1,3 +1,4 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -100,7 +101,7 @@ function testDynamics(){
 
 async function browserTest(){
   const {chromium}=require('playwright');
-  const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+  const browser=await chromium.launch({args:browserArgs});
   try{
     const page=await browser.newPage({hasTouch:true,viewport:{width:820,height:430},reducedMotion:'reduce'});
     const errors=[];
@@ -149,7 +150,7 @@ async function browserTest(){
     assert.match(await page.locator('#test-condition').textContent(),/Glacier Run/);
     const touch=await page.locator('#mobile-controls [data-key=gas]').boundingBox();
     assert(touch.y+touch.height<395,'touch controls stay above the toolbar reserve');
-    await page.screenshot({path:'/private/tmp/timberline11-test.jpg'});
+    await page.screenshot({path:shot('timberline11-test.jpg')});
     await page.keyboard.press('Escape');await click('confirm');await click('home');
     await page.setViewportSize({width:390,height:570});
     const menu=await page.locator('.home .panel').boundingBox();

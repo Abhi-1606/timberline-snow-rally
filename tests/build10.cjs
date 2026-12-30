@@ -1,3 +1,4 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -103,7 +104,7 @@ function logic(){
 
 async function browser(){
   const {chromium}=require('playwright');
-  const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+  const browser=await chromium.launch({args:browserArgs});
   try{
     const p=await browser.newPage({hasTouch:true,viewport:{width:820,height:430},reducedMotion:'reduce'});
     const errors=[];
@@ -215,7 +216,7 @@ async function browser(){
     const list=p.locator('.service-scroll'), footer=p.locator('.career-sticky');
     assert(await list.evaluate(el=>el.scrollHeight>el.clientHeight));
     assert((await list.boundingBox()).y+(await list.boundingBox()).height<=(await footer.boundingBox()).y+1);
-    await p.screenshot({path:'/private/tmp/timberline10-service.jpg'});
+    await p.screenshot({path:shot('timberline10-service.jpg')});
     await click('career-repair:engine');
     assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('timberline.career')).version),2);
     await click('home');await click('settings');await click('tab-Save Data');

@@ -1,8 +1,9 @@
+const {args:browserArgs}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
- const browser=await chromium.launch({args:["--use-angle=metal","--ignore-gpu-blocklist","--enable-gpu","--enable-unsafe-swiftshader"]});
+ const browser=await chromium.launch({args:browserArgs});
  try{
  const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
  const errors=[];

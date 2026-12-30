@@ -1,3 +1,4 @@
+const {args:browserArgs}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const {readFileSync,createReadStream,statSync}=require('node:fs');
 const {createServer}=require('node:http');
@@ -54,7 +55,7 @@ const server=createServer((request,response)=>{
 const next=async()=>{
   await new Promise((ok,fail)=>server.listen(0,'127.0.0.1',ok).once('error',fail));
   const url='http://127.0.0.1:'+server.address().port;
-  const browser=variant==='WebKit'?await webkit.launch():await chromium.launch({args:['--enable-unsafe-swiftshader']});
+  const browser=variant==='WebKit'?await webkit.launch():await chromium.launch({args:browserArgs});
   console.log(variant,browser.version());
   try{
     const page=await browser.newPage({viewport:{width:960,height:600},reducedMotion:'reduce'});

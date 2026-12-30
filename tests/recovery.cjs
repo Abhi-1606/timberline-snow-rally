@@ -1,8 +1,9 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
- const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+ const browser=await chromium.launch({args:browserArgs});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
   const fallback=process.argv.includes('--canvas');
@@ -60,7 +61,7 @@ const fs=require('node:fs');
     await page.waitForFunction(()=>window.cockpitRender?.gear===2&&window.cockpitRender.selectorOffset[0]<-.045);
     await page.keyboard.down('Space');await tick(.5);
     await page.waitForFunction(()=>window.cockpitRender?.leverAngle>.68);
-    await page.screenshot({path:'/private/tmp/timberline-cockpit-recovery.jpg'});
+    await page.screenshot({path:shot('timberline-cockpit-recovery.jpg')});
     await page.keyboard.up('Space');await tick(.55);
     await page.waitForFunction(()=>window.cockpitRender?.leverAngle<.3);
   }
@@ -81,7 +82,7 @@ const fs=require('node:fs');
   await tick(1.2);
   step=await info();assert.equal(step.gear,0);assert.equal(step.handbrake,0);assert(step.tension>0);
   await rendered('winch');
-  await page.screenshot({path:'/private/tmp/timberline-winch-recovery.jpg'});
+  await page.screenshot({path:shot('timberline-winch-recovery.jpg')});
   step=await seek('secure');assert.equal(step.phase,'secure');assert.equal(step.handbrake,1);assert(step.travel>1);
   step=await seek('depart');assert.equal(step.phase,'depart');await rendered('depart');
   await seek('complete');

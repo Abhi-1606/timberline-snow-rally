@@ -1,8 +1,9 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
- const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+ const browser=await chromium.launch({args:browserArgs});
  try{
   const p=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
   const errors=[];
@@ -51,7 +52,7 @@ const fs=require('node:fs');
   const cleared=await info();assert(cleared.wiperSweeps>0);assert(cleared.frost<.25);
   await p.evaluate(()=>qa08.impact(42,{nx:0,nz:-1,type:'tree'}));
   const damage=await info();assert(damage.health<100);assert(damage.damage.engine>0);assert.equal(damage.damage.transmission,0);
-  await p.screenshot({path:'/private/tmp/timberline08-cabin.jpg'});
+  await p.screenshot({path:shot('timberline08-cabin.jpg')});
   await p.evaluate(()=>qa08.finish());await click('home');await click('garage');await click('service');
   assert.match(await p.locator('.service').innerText(),/Engine/i);
   const condition=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('timberline.service')).cars[0]);

@@ -1,3 +1,4 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
@@ -47,7 +48,7 @@ function testWorkshop(){
 
 async function testBrowser(){
   const {chromium}=require('playwright');
-  const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--enable-precise-memory-info']});
+  const browser=await chromium.launch({args:[...browserArgs,'--enable-precise-memory-info']});
   try{
     const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
     const errors=[];
@@ -133,7 +134,7 @@ async function testBrowser(){
     await page.setViewportSize({width:1280,height:720});
     await page.reload();await click('career');
     assert.match(await page.locator('.career-header').innerText(),/Avery < Snow/);
-    await page.screenshot({path:'/private/tmp/timberline09-career.jpg'});
+    await page.screenshot({path:shot('timberline09-career.jpg')});
     await click('career-race-1');await tick(3.4);await finish(true);
     assert(!(await storage()).scores[1].completed);
     await click('career');

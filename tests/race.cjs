@@ -1,8 +1,9 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 (async()=>{
-const browser=await chromium.launch({args:["--use-angle=metal","--ignore-gpu-blocklist","--enable-gpu","--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({args:browserArgs});
 try {
  const page=await browser.newPage({viewport:{width:1280,height:720}});
  const errors=[];
@@ -73,7 +74,7 @@ try {
  console.log({lane,notes,state:r.state,times:r.lapTimes,d:r.distance,x:r.x,yaw:r.yaw,rank:r.rank,gate:r.nextGate});assert.equal(r.state,'finished');assert.equal(r.records.length,1);
  assert(r.lapTimes[0]<=r.elapsed+4000);assert(notes.some(note=>/hairpin left/i.test(note)));
  assert.equal(r.nextGate,9);assert(r.rank>=1&&r.rank<=r.field);
- await page.screenshot({path:'/private/tmp/results.jpg'});
+ await page.screenshot({path:shot('results.jpg')});
  await click('race');await key('Escape');await click('settings');
  await choose('quality',0);await wait();assert.equal(await page.evaluate(()=>document.querySelector('#game-3d').width),768);
  await click('fullscreen');await wait();assert(await page.evaluate(()=>!!document.fullscreenElement));await click('fullscreen');await wait();assert(!await page.evaluate(()=>!!document.fullscreenElement));

@@ -1,6 +1,7 @@
+const {args:browserArgs}=require('./support/browser.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{
- const b=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+ const b=await chromium.launch({args:browserArgs});
  try{
  const p=await b.newPage({viewport:{width:1024,height:640},reducedMotion:'reduce'});
  await p.addInitScript(()=>{

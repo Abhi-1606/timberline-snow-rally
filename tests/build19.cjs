@@ -1,3 +1,4 @@
+const {args:browserArgs}=require('./support/browser.cjs');
 // Build 19: rendering switches, wheel trails, spray, forest detail and rival heading. Run from the folder that holds index.html.
 const {chromium}=require('playwright');
 const {readFileSync}=require('node:fs');
@@ -27,7 +28,7 @@ assert(effects({speed:25,wheels:wheels()}).spray<roll.spray*.6,'slow wheels thro
 assert(effects({speed:90,surface:'asphalt',wheels:wheels().map(w=>({...w,surface:'asphalt'}))}).spray<roll.spray*.4,'asphalt throws little snow');
 
 async function verify(){
-  const browser=await chromium.launch({args:['--use-angle=metal','--ignore-gpu-blocklist','--enable-gpu','--enable-unsafe-swiftshader']});
+  const browser=await chromium.launch({args:browserArgs});
   try{
     const page=await browser.newPage({viewport:{width:960,height:540}});
     const errors=[];

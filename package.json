@@ -1,0 +1,12 @@
+{
+  "name": "timberline-snow-rally",
+  "version": "20.0.0",
+  "private": true,
+  "description": "A 3D snow rally game that runs in the browser.",
+  "scripts": {
+    "test": "node tests/run.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

@@ -1,3 +1,4 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -35,7 +36,7 @@ function weatherTest(){
 
 async function browserTest(){
   const {chromium}=require('playwright');
-  const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+  const browser=await chromium.launch({args:browserArgs});
   try{
     const page=await browser.newPage({viewport:{width:1120,height:700},reducedMotion:'reduce'});
     const errors=[],warnings=[];
@@ -135,7 +136,7 @@ async function browserTest(){
       scores.push(variants);
       if(process.argv.includes('--screenshots')){
         const photo=await page.evaluate(args=>qa12.capture(...args),[index,0,index===4?3:1,captures[index],2,'chase',false,1,true]);
-        fs.writeFileSync('/private/tmp/timberline12-track-'+index+'.png',Buffer.from(photo.screenshot.split(',')[1],'base64'));
+        fs.writeFileSync(shot('timberline12-track-')+index+'.png',Buffer.from(photo.screenshot.split(',')[1],'base64'));
       }
       const lane=await page.evaluate(()=>qa12.lane());
       assert(lane.blocked&&lane.overrun,JSON.stringify({index,lane}));

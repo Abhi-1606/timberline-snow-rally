@@ -1,3 +1,4 @@
+const {args:browserArgs}=require('./support/browser.cjs');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
@@ -31,7 +32,7 @@ assert(maneuver('snow',0,60).normal<snow.normal&&maneuver('snow',2,60).normal>sn
 console.log('PASS normal steering, drift recovery, tire surfaces, presets and identical fixed steps at 30/60/144 Hz.');
 
 async function browser(){
- const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+ const browser=await chromium.launch({args:browserArgs});
  try{
   const page=await browser.newPage();
   const source=fs.readFileSync('game.js','utf8').replace('  resize(); setupSavedRace();',`

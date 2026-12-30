@@ -1,8 +1,9 @@
+const {args:browserArgs,shot}=require('./support/browser.cjs');
 const {chromium}=require('playwright');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({args:["--use-angle=metal","--ignore-gpu-blocklist","--enable-gpu","--enable-unsafe-swiftshader"]});
+ const browser=await chromium.launch({args:browserArgs});
  try{
  const page=await browser.newPage({viewport:{width:1280,height:720}});
  const errors=[];
@@ -61,7 +62,7 @@ const assert=require('node:assert/strict');
      await page.evaluate(i=>{courseTest.ticks(400);courseTest.photo(i)},i);
      await page.addStyleTag({content:'#hud{visibility:hidden} #mobile-controls{display:none!important}'});
      await page.waitForTimeout(800);
-     await page.screenshot({path:'/private/tmp/track06-'+i+'.jpg',quality:83});
+     await page.screenshot({path:shot('track06-')+i+'.jpg',quality:83});
      await page.keyboard.press('Escape');await click('confirm');await click('home');
      continue;
    }
