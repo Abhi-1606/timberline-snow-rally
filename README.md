@@ -10,52 +10,34 @@ Timberline is a 3D winter rally game built from scratch in plain JavaScript and 
 
 ## Play
 
-There is no build step. From the project folder:
+Open `index.html` in a browser, or serve the folder with any web server. There is no build step to play.
+
+For development, with Node.js 20 or later:
 
 ```sh
-python3 -m http.server 8000
+npm install
+npm run dev        # serves the game at http://localhost:5173 and reloads on changes
+npm run build      # makes a copy in dist/ that also opens straight from disk
+npm run preview    # serves dist/
 ```
-
-Then open http://localhost:8000.
-
-## Features
-
-- Snow, ice, gravel, wood and asphalt surfaces that change grip
-- Quick Race, Career, Championship, Time Trial, Elimination, Practice and a Driving Academy
-- AI rivals with five difficulty levels
-- Tire trails, snow spray, changing weather and time of day
-- Vehicle damage, repairs and an animated tow-truck recovery
-- Chase, hood and cockpit cameras you can look around from, with optional spoken pace notes
-- Upgrades, tires and custom paint
-- Graphics presets from Low to Ultra, with 12 effects you can switch individually
-
-## Controls
-
-| Key | Action |
-|---|---|
-| W / S or ↑ / ↓ | Accelerate / brake, then reverse |
-| A / D or ← / → | Steer |
-| Space | Handbrake |
-| E / Q | Shift up / down (manual transmission) |
-| C | Change camera |
-| R | Reset to the road |
-| V | Wipers |
-| M | Mute |
-| Esc | Pause |
 
 Controller bindings, touch controls and key remapping are in Settings.
 
 ## Tests
 
-The game itself has no dependencies. The regression tests use Playwright:
+The game itself has no dependencies. The tools are development dependencies with pinned versions:
+Playwright for the browser tests, Vitest for the logic tests, ESLint, Prettier and Vite.
 
 ```sh
 npm install
 npx playwright install chromium
-npm test
+npm test           # logic tests, then every browser suite
+npm run lint
+npm run format     # rewrites the code in the project's style
+npm run assets     # checks that every asset is credited and licensed
 ```
 
-`npm test -- audio chase` runs only the named suites. Screenshots go to your system's temporary folder.
+`npm test -- audio chase` runs only the named browser suites. Screenshots go to your system's temporary folder.
 
 ## Status
 

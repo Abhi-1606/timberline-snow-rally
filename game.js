@@ -486,7 +486,7 @@
   // Continue, Restart and Watch replay up front; the rest under "More".
   function resultsPage(){
     const more=[];
-    let next='',restart='';
+    let next,restart='';
     if(mode==='career'){
       const nextRound=careerEvent===5&&career.rounds.length>careerRound&&career.rounds.length<5;
       next=nextRound?button('career-race-5','Next round','primary'):button('career','Continue','primary');
@@ -706,7 +706,7 @@
   const timeLabels=trackData.daylight.map(item=>item.name);
   const weatherLabels=trackData.weather.map(item=>item.name);
   function courseCard(item,index){
-    return `<button class="course-card ${item===course?'selected':''}" style="--course-preview:url(assets/track-${item.id}.jpg)" data-go="track-${index}" aria-pressed="${item===course}">
+    return `<button class="course-card ${item===course?'selected':''}" style="--course-preview:url(${new URL('assets/track-'+item.id+'.jpg',document.baseURI).href})" data-go="track-${index}" aria-pressed="${item===course}">
       <svg aria-hidden="true" viewBox="0 0 120 84"><path d="${item.mapPath}"/></svg>
       <span>${item.name}<small>${(item.meters/1000).toFixed(2)} km · ${item.difficulty}</small></span>
     </button>`;
@@ -1742,8 +1742,6 @@
     }
     const winner=onOrder.find(car=>car.finishTime!=null);
     const podium=scored&&racers.length&&position<=3;
-    const headline=mode==='trial'?(competitive&&lapValid?'Valid lap':'Invalid lap'):player.eliminatedAt!=null?'Eliminated · P'+position:
-      player.retired?'DNF':'P'+position+' / '+onOrder.length;
     const runningNote=points&&series.rounds.length===5?' · Champion '+driverName(competition.table(series)[0].id):'';
     // Results read top to bottom: where you finished and your time, then the details, then the field.
     const big=mode==='trial'?(competitive&&lapValid?'Valid':'Invalid'):player.retired?'DNF':'P'+position;

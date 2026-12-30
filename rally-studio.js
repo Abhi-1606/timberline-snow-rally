@@ -12,8 +12,6 @@ window.rallyStudio=(()=>{
     '" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>';
   const localDate=value=>{const d=new Date(value);return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
   const btn=(action,label)=>'<button type="button" data-studio="'+action+'">'+label+'</button>';
-  const viewSelect=(key,items,label)=>'<label>'+label+' <select data-studio-select="'+key+'">'+items.map(([id,name])=>
-    '<option value="'+escape(id)+'">'+escape(name)+'</option>').join('')+'</select></label>';
   const short=ms=>{const seconds=Math.max(0,Math.floor((ms||0)/1000));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
   const speeds=[.25,.5,1,2];
   // Number keys pick these replay views; C steps through all of them.
