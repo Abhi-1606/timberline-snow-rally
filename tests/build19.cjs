@@ -7,7 +7,8 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 
 // Trails sit under the drawn wheel hubs, stop in the air, and spray grows with speed and wheel slip.
-const box={window:{}};vm.runInNewContext(readFileSync('rally-effects.js','utf8'),box);
+// Damage decides whether the engine steams or smokes, so it is loaded first.
+const box={window:{}};vm.createContext(box);for(const f of ['rally-damage.js','rally-effects.js'])vm.runInContext(readFileSync(f,'utf8'),box);
 const hash=n=>((Math.sin(n)*1000)%1+1)%1;
 function effects(car,steps=12){
   const system=box.window.createTimberlineEffects(hash);let out;

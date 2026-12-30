@@ -32,7 +32,7 @@ window.createTimberlineEffects = function (hash) {
       const p=plume[i];
       p.age+=dt;
       if(p.age>=p.lifetime)continue;
-      const isSmoke=p.shade<.37,damping=isSmoke?smoke:p.size>.5?powder:grain;
+      const isSmoke=p.shade<.37||p.steam,damping=isSmoke?smoke:p.size>.5?powder:grain;
       p.vx*=damping;p.vz*=damping;
       p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
       p.vy-=(isSmoke?-.62:p.size<.32?9.4:3.0)*dt;
@@ -164,7 +164,7 @@ window.createTimberlineEffects = function (hash) {
       trailTime=time;
     }
 
-    function emit(position, yaw, vertical, along, lifetime, shade, size=.46, rx=right, fwd=forward) {
+    function emit(position, yaw, vertical, along, lifetime, shade, size=.46, rx=right, fwd=forward, steam=false) {
       const p=plume[plumeCursor++%plume.length];
       p.x=position[0];p.y=position[1];p.z=position[2];
       p.age=0;p.lifetime=lifetime;
@@ -173,6 +173,7 @@ window.createTimberlineEffects = function (hash) {
       p.vy=vertical;
       p.shade=shade;
       p.size=size;
+      p.steam=steam;
     }
     const burst=player.impactVisual>.09 && player.impactUntil!==impact;
     const fxParticles=frame.particles!==false;
@@ -229,23 +230,29 @@ window.createTimberlineEffects = function (hash) {
       }
     }
 
-    // Progressive engine damage smoke: faint wisps below 82% health -> thick dark billowing smoke at 0%.
-    const health=player.health??100;
-    const wrecked=health<=0;
-    const smokeSeverity=wrecked?1:Math.max(player.damage?.engine??0,Math.max(0,(82-health)/82));
-    if(motion&&smokeSeverity>.05){
-      const rate=wrecked?46:smokeSeverity*[12,20,28][frame.density??2];
-      smokeCarry+=dt*rate;
-      const number=Math.min(wrecked?12:6,Math.floor(smokeCarry));
-      smokeCarry-=number;
-      for(let i=0;i<number;i++){
-        const k=plumeCursor+i*17;
-        const ox=(hash(k)-.5)*(wrecked?.85:.38);
-        const shade=wrecked?.04+hash(k+2)*.14:Math.max(.08,.36-smokeSeverity*.28);
-        const size=wrecked?.92+hash(k+3)*.58:.45+smokeSeverity*.45;
-        emit(world(ox,.84,1.38),(hash(k+1)-.5)*(wrecked?1.8:.9),
-          (wrecked?2.2:1.0)+hash(k+4)*(wrecked?2.8:1.2),-speed*.028,
-          (wrecked?1.9:1.1)+hash(k+5)*.9,shade,size);
+    // A holed radiator steams white. A failing engine smokes, darker as it gets worse.
+    if(motion){
+      const wrecked=(player.health??100)<=0,amount=[.45,.75,1][frame.density??2];
+      const look=window.rallyDamage.appearance(player.damage);
+      smokeCarry=fume(look.steam,wrecked?1.5:look.smoke,smokeCarry,(x,y,z)=>world(x,y,z),speed,right,forward);
+      for(const rival of frame.rivals??[]){
+        const {car,position:o,right:r,forward:f}=rival;
+        if((car.damage?.engine??0)<.1||Math.abs(o[0]-position[0])+Math.abs(o[2]-position[2])>90)continue;
+        const seen=window.rallyDamage.appearance(car.damage);
+        car.fumes=fume(seen.steam,car.health<=0?1.2:seen.smoke,car.fumes??0,(x,y,z)=>[o[0]+r[0]*x+f[0]*z,o[1]+r[1]*x+f[1]*z+y,o[2]+r[2]*x+f[2]*z],Math.abs(car.speed),r,f);
+      }
+      function fume(steam,smoke,carry,at,pace,rx,fwd){
+        if(steam+smoke<.02)return 0;
+        carry+=dt*amount*(steam*17+smoke*30);
+        const number=Math.min(10,Math.floor(carry));
+        for(let i=0;i<number;i++){
+          const k=plumeCursor*1.7+i*17,white=hash(k+6)*(steam+smoke)<steam;
+          const spot=at((hash(k)-.5)*(smoke>1?.85:.5),.86,1.30+hash(k+7)*.3);
+          if(white)emit(spot,(hash(k+1)-.5)*.8,.8+hash(k+4)*1.1,-pace*.03,.7+hash(k+5)*.7,.86,.34+hash(k+3)*.3+steam*.18,rx,fwd,true);
+          else emit(spot,(hash(k+1)-.5)*(smoke>1?1.8:.9),1+smoke*.9+hash(k+4)*1.5,-pace*.028,
+            1.1+smoke*.5+hash(k+5)*.9,smoke>1?.04+hash(k+2)*.14:Math.max(.08,.34-smoke*.26),.45+smoke*.35+hash(k+3)*.25,rx,fwd);
+        }
+        return carry-Math.floor(carry);
       }
     }
     const plumeCount=movePlume(dt,position[0],position[2]);

@@ -81,3 +81,23 @@ console.log('PASS a blocker entering the approach triggers a collision-free repl
 
 const rolled=recover('overturned with enough clearance',[],-1,{...world,overturned:true});
 assert.equal(rolled.righting,1);
+
+// The truck drives like a loaded truck: no sudden speed changes, no spinning on the spot, no needless corners.
+for(const [name,start] of [['straight',wreck],['across the road',{x:2,z:0,yaw:1.2}],['backwards',{x:-3,z:0,yaw:2.4}]]){
+  const terrain={...world,inside:p=>Math.abs(p.x)<6&&Math.abs(p.z)<49};
+  const job=winch.create(start,size,terrain,[]);
+  let reversed=false,seconds=0;
+  for(let i=0;i<9000&&!['blocked','complete'].includes(job.phase);i++){
+    const before=job.truck,speed=job.speed,phase=job.phase;
+    winch.step(job,1/120,[]);
+    if(!['approach','depart'].includes(phase)||job.phase!==phase)continue;
+    seconds+=1/120;reversed||=job.reversing;
+    const moved=Math.hypot(job.truck.x-before.x,job.truck.z-before.z),turn=job.truck.yaw-before.yaw;
+    assert(job.speed<=6.6&&Math.abs(job.speed-speed)<=4/120+1e-9,name+' gentle speed');
+    assert(moved<=6.7/120,name+' no jumps');
+    if(moved>.004)assert(Math.abs(Math.atan2(Math.sin(turn),Math.cos(turn)))/moved<.3,name+' turning circle');
+  }
+  assert.equal(job.phase,'complete',name);assert(reversed,name+' reverses to the car');assert(!job.reversing||job.phase==='complete');
+  assert(seconds<16,name+' takes '+seconds.toFixed(1)+' s of driving');
+}
+console.log('PASS the truck drives a smooth, gentle path');

@@ -74,7 +74,9 @@ async function live(browser){
     const bright=name=>{const d=new Float32Array(8192);meters[name].getFloatTimeDomainData(d);let a=0,b=0;for(let i=1;i<d.length;i++){a+=(d[i]-d[i-1])**2;b+=d[i]**2;}return Math.sqrt(a/b)*r.context.sampleRate/6.283;};
     const wheels=(surface,slip=.05)=>Array.from({length:4},()=>({surface,contact:1,slip,compression:0}));
     const base={active:true,vehicle:0,rpm:5200,speed:110,gear:4,throttle:1,brake:0,slip:0,handbrake:0,wheels:wheels('snow'),windSpeed:3,snowfall:0,rivals:[]};
-    const drive=async(car,ms=420,each)=>{const end=performance.now()+ms;let levels=[];while(performance.now()<end){audio.update({...base,...car,dt:.016});each?.();await sleep(15);if(end-performance.now()<200)levels.push(Object.fromEntries(Object.keys(meters).map(k=>[k,read(k)])));}
+    // Levels settle on the audio clock, which a busy computer runs behind the wall clock.
+    const heard=()=>audio.report.context.currentTime*1000;
+    const drive=async(car,ms=420,each)=>{const end=heard()+ms;let levels=[];while(heard()<end){audio.update({...base,...car,dt:.016});each?.();await sleep(15);if(end-heard()<200)levels.push(Object.fromEntries(Object.keys(meters).map(k=>[k,read(k)])));}
       return Object.fromEntries(Object.keys(meters).map(k=>[k,levels.reduce((a,l)=>a+l[k],0)/levels.length]));};
     const o={loaded,engineReady,recorded:audio.report.loaded.includes('point/0/6500/1'),missing:audio.report.wanted-audio.report.loaded.length};
     o.idle=await drive({rpm:900,speed:0,gear:0,throttle:0});
@@ -138,7 +140,7 @@ async function live(browser){
   assert.deepEqual(errors,[]);await page.close();
 }
 
-// Missing or broken recordings, no worker, and no audio support at all.
+// Missing or broken recordings, no worker, and no audio support at all. Each waits as long as sounds keep arriving.
 async function fallbacks(browser){
   const run=async(setup,expectVoice=true)=>{
     const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -146,7 +148,7 @@ async function fallbacks(browser){
     for(const path of ['rally-engine-sound.js','rally-audio.js'])await page.addScriptTag({content:readFileSync(path,'utf8')});
     const got=await page.evaluate(async want=>{
       const audio=createRallyAudio();audio.configure({master:85});audio.unlock(1);
-      for(let i=0;i<500&&(want?!audio.report.voice:i<20);i++){audio.update({active:true,vehicle:1,rpm:4000,speed:60,gear:3,throttle:1,dt:.016,wheels:[]});await new Promise(r=>setTimeout(r,20));}
+      for(let i=0,had=-1;i<500&&(want?!audio.report.voice:i<20);i++){if(want&&audio.report.loaded.length!==had){had=audio.report.loaded.length;i=0;}audio.update({active:true,vehicle:1,rpm:4000,speed:60,gear:3,throttle:1,dt:.016,wheels:[]});await new Promise(r=>setTimeout(r,20));}
       audio.impact(1,'tree');audio.event('start');audio.silence();return audio.report.voice?.car??null;
     },expectVoice);
     assert.equal(got,expectVoice?1:null);assert.deepEqual(errors,[]);await page.close();

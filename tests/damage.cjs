@@ -14,10 +14,23 @@ for(const [zone,contact,affected,unaffected] of impacts){
  const damage=D.clean();
  assert.equal(D.impact(damage,.45,contact),zone);
  assert(damage[affected]>0&&damage[unaffected]===0);
- const original=box.window.createRallyFleet(true,{index:0,build:G.defaults(0)})[0];
- const changed=D.deform(original,damage,G.cars[0]);
- assert.notDeepEqual(changed,original);
- assert(changed.flatMap(face=>face.points).flat().every(Number.isFinite));
+ const look=D.appearance(damage),place={front:0,rear:1,left:2,right:3}[zone];
+ assert(look.dent[place]>.3,'the hit side is dented');
+ assert(look.dent.every((d,i)=>i===place||d===0),'the other sides stay whole');
+}
+// Damage builds up: dents deepen, the bumper hangs and then falls, lamps die, steam comes before smoke.
+{
+ const condition=D.clean();let last=0,seen=[],vapour=[];
+ assert.equal(D.appearance(condition).dent.join(),'0,0,0,0');assert.equal(D.appearance(null).front,'on');
+ for(let i=0;i<9;i++){
+  D.impact(condition,.14,{nx:0,nz:-1,type:'tree',offset:-1});
+  const look=D.appearance(condition);
+  assert(look.dent[0]>=last);last=look.dent[0];seen.push(look.front);vapour.push(look.smoke>.05?'smoke':look.steam>.05?'steam':'none');
+ }
+ assert.deepEqual([...new Set(seen)],['on','hanging','gone']);
+ assert(vapour.indexOf('steam')>=0&&vapour.indexOf('steam')<vapour.indexOf('smoke'));
+ assert.equal(D.appearance(condition).lamps.join(),'0,1','only the lamp that was hit goes out');
+ assert(D.appearance(condition).glass>.5);
 }
 const run=(input,condition,mode,speed=0)=>{
  const car={...P.makeMotion(),speed,spec:G.cars[0],damageFactors:D.factors(condition,mode)};

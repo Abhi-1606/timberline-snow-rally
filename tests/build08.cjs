@@ -45,7 +45,8 @@ const fs=require('node:fs');
   await p.locator('[data-assist=traction]').uncheck();assert.equal(await p.inputValue('[data-option=assist-preset]'),'3');
   await click('back');await click('modes');await click('mode-trial');await select('weather',3);
   await click('race');await tick(3.6);
-  for(let i=0;i<3;i++)await p.keyboard.press('c');
+  // Chase, Hood, Cockpit.
+  for(let i=0;i<2;i++)await p.keyboard.press('c');
   await p.waitForFunction(()=>window.mirrorFrames>0&&window.mirrorGLError===0);
   await p.evaluate(()=>qa08.condition());
   await p.keyboard.press('v');await tick(.62);

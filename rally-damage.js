@@ -51,65 +51,17 @@ window.rallyDamage = (() => {
       steering:1-condition.steering*.65*scale,stable:1-condition.suspension*.61*scale,
       pull:(condition.right-condition.left)*.13*scale};
   }
-  function zoneKey(condition){
-    return Object.keys(labels).map(key=>Math.round((condition?.[key]??0)*5)).join('');
+  // What a condition looks like. The renderer reads these numbers for every car, live and in replays,
+  // so nothing has to be rebuilt when a car is hit. Early hits show clearly, later ones add less.
+  const sound=Object.freeze({dent:[0,0,0,0],glass:0,lamps:[1,1],front:'on',rear:'on',steam:0,smoke:0});
+  function appearance(condition){
+    if(!condition)return sound;
+    const dent=['front','rear','left','right'].map(key=>Math.pow(clamp(condition[key]??0,0,1),.72));
+    const hold=loss=>loss>.82?'gone':loss>.46?'hanging':'on',engine=condition.engine??0;
+    return {dent,glass:condition.glass??0,lamps:[condition.lampLeft>.30?0:1,condition.lampRight>.30?0:1],
+      front:hold(condition.front??0),rear:hold(condition.rear??0),
+      // Coolant boils off first. Oil smoke follows when the engine itself suffers.
+      steam:clamp((engine-.10)/.25,0,1)*clamp((.62-engine)/.2,0,1),smoke:clamp((engine-.40)/.45,0,1)};
   }
-  function deform(faces,damage,spec){
-    if(!damage)return faces;
-    const [sx,sy,sz]=spec.size;
-    const paint=[];
-    for(const face of faces){
-      if(face.wheelPart){paint.push(face);continue;}
-      const center=face.points.reduce((sum,p)=>sum.map((n,i)=>n+p[i]/face.points.length),[0,0,0]);
-      const front=center[2]>1.31*sz,rear=center[2]<-1.31*sz,side=Math.abs(center[0])>.77*sx;
-      const sideDamage=center[0]<0?damage.left:damage.right;
-      const damageAtFace=front?damage.front:rear?damage.rear:side?sideDamage:0;
-      const blueLamp=['#f6fcff','#ccf6ff'].includes(face.color)&&front&&center[1]<.8*sy;
-      const broken=blueLamp&&(center[0]<0?damage.lampLeft:damage.lampRight)>.30;
-      let color=broken?'#29313a':face.color;
-      if(damageAtFace>.45&&center[1]<.52*sy&&Math.abs(center[0])>.55*sx&&!blueLamp)color='#434c52';
-      const points=face.points.map(([x,y,z])=>{
-        const dent=sideDamage*Math.max(0,Math.abs(x)-.72*sx)*.26*(1-Math.min(1,Math.max(0,y-.65)));
-        const bumper=damageAtFace*Math.max(0,Math.abs(z)-1.45*sz)*.40;
-        return [x-Math.sign(x)*dent,y-(front||rear?bumper*.38:0),z-(front||rear?Math.sign(z)*bumper:0)];
-      });
-      paint.push({...face,color,points});
-    }
-    // Long scrapes follow the dented door skin instead of the individual body facets.
-    for(const [side,loss] of [[-1,damage.left],[1,damage.right]]){
-      if(!(loss>.23))continue;
-      const skin=(y,z)=>{
-        let best=null,near=.02;
-        for(const face of paint){
-          if(face.wheelPart||face.kind!=null&&face.kind!=='paint')continue;
-          for(const p of face.points){
-            if(p[0]*side<.5*sx)continue;
-            const d=(p[1]-y)**2+(p[2]-z)**2;
-            if(d<near||d<near+.0004&&best&&p[0]*side>best){near=d;best=p[0]*side;}
-          }
-        }
-        return best;
-      };
-      for(const [y,z,length,rise] of [[.60,-.72,1.25,.05],[.68,-.35,.85,-.03],[.53,-.10,.72,.02]].slice(0,loss>.6?3:loss>.4?2:1)){
-        let last=null;
-        for(let i=0;i<=8;i++){
-          const at=[y*sy+rise*i/8,(z+length*i/8)*sz],x=skin(at[0],at[1]);
-          if(x!=null&&last)paint.push({color:'#aab1b6',points:[
-            [side*(last[2]+.010),last[0]-.012,last[1]],[side*(x+.010),at[0]-.012,at[1]],
-            [side*(x+.010),at[0]+.012,at[1]],[side*(last[2]+.010),last[0]+.012,last[1]]]});
-          last=x==null?null:[at[0],at[1],x];
-        }
-      }
-    }
-    if(damage.glass>.12){
-      const p=(x,y,z)=>[x*sx,y*sy,z*sz];
-      const center=p(.23,1.19,.86);
-      for(const [x,y,z] of [[.52,1.05,1.12],[-.14,1.35,.57],[.48,1.35,.57]]){
-        const end=p(x,y,z);
-        paint.push({color:'#9cbbc9',points:[center,end,[end[0]+.013,end[1]-.012,end[2]+.008]]});
-      }
-    }
-    return paint;
-  }
-  return {labels,modes,clean,validate,service,impact,factors,zoneKey,deform};
+  return {labels,modes,clean,validate,service,impact,factors,appearance};
 })();

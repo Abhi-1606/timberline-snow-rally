@@ -39,7 +39,7 @@ assert.deepEqual([9,30,60,90,120,600].map(v=>P.damageForImpact(v)),[0,5,12,18,20
 assert.ok(P.damageForImpact(47)<P.damageForImpact(85));
 
 const Ebox={window:{}};
-vm.runInNewContext(fs.readFileSync('rally-effects.js','utf8'),Ebox);
+vm.createContext(Ebox);for(const f of ['rally-damage.js','rally-effects.js'])vm.runInContext(fs.readFileSync(f,'utf8'),Ebox);
 const particles=Ebox.window.createTimberlineEffects(n=>((Math.sin(n)*1000)%1+1)%1);
 const slipCar={speed:100,throttle:1,brake:.65,slip:.26,recoveryStamp:0,distance:0,surface:'snow'};
 function renderEffects(time){

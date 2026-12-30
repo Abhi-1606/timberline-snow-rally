@@ -3250,7 +3250,7 @@
       dt,vehicle:player.vehicle.index,staged:state==='countdown',wheels:player.wheels,rivals:rivalSounds(dt),
       speed:Math.abs(player.speed),rpm:stagedPedal===null?physics.rpm(player):900+6100*stagedPedal,throttle:stagedPedal??player.throttle,brake:player.brake,steering,
       gear:player.gear, slip:player.slip, handbrake:player.handbrake,
-      damage:player.damage?.engine??0,recovery:state==='racing'?recovery?.phase:undefined,coDriver:voice.busy(),truckSpeed:recovery?.speed??0,surface:player.surface,offRoad:player.surface==='offroad'||player.surface==='loose', windSpeed:weatherNow.wind, snowfall:weatherNow.snow, roadMeters:player.distance/course.ratio,
+      damage:player.damage?.engine??0,recovery:state==='racing'?recovery?.phase:undefined,coDriver:voice.busy(),truckSpeed:recovery?.speed??0,truckReversing:Boolean(recovery?.reversing)&&(recovery?.speed??0)>.1,surface:player.surface,offRoad:player.surface==='offroad'||player.surface==='loose', windSpeed:weatherNow.wind, snowfall:weatherNow.snow, roadMeters:player.distance/course.ratio,
       crowd:state==='racing'&&scene3D?.crowdNear(player), interior:insideCar(),
       active: (state === 'racing' || state === 'countdown'&&countdown<2.5) && liveCar(player)
     });

@@ -1,5 +1,5 @@
 window.createRecoveryMeshes = function ({mesh, quad, rgb}) {
-  const truck = [], crew = [], crew2 = [], driverSuit = [], driverHelmet = [], leg = [], driverLeg = [], arm = [], driverArm = [], lamp = [], reverseLights = [], ramp = [], hook = [];
+  const truck = [], wheelNet = [], brakeLights = [], crew = [], crew2 = [], driverSuit = [], driverHelmet = [], lamp = [], beam = [], reverseLights = [], ramp = [], hook = [];
   const navy = rgb('#174092'), lime = rgb('#d7f740'), metal = rgb('#778893');
   const dark = rgb('#242d37'), rubber = rgb('#141a20'), highVis = rgb('#f79325'), highVisAlt = rgb('#d9ef3d');
   const suitBlue = rgb('#254966'), ivory = rgb('#dce6e8'), tape = rgb('#e3f0ef');
@@ -14,17 +14,13 @@ window.createRecoveryMeshes = function ({mesh, quad, rgb}) {
     }
   }
 
-  function wheel(x,z) {
-    const p = (i, radius, side) => {
-      const a = i * Math.PI / 8;
-      return [x + side * .17,.43 + Math.sin(a)*radius,z + Math.cos(a)*radius];
-    };
-    for(let i=0;i<16;i++) {
-      quad(truck,p(i,.43,-1),p(i+1,.43,-1),p(i+1,.43,1),p(i,.43,1),rubber);
-      for (const side of [-1,1]) {
-        quad(truck,p(i,.43,side),p(i+1,.43,side),p(i+1,.235,side),p(i,.235,side),dark);
-        quad(truck,p(i,.235,side),p(i+1,.235,side),p(i+1,0,side),p(i,0,side),metal);
-      }
+  // One wheel around its own axle, so it can steer, spin and ride the ground.
+  const p = (i, radius, side) => [side * .17,Math.sin(i * Math.PI / 8)*radius,Math.cos(i * Math.PI / 8)*radius];
+  for(let i=0;i<16;i++) {
+    quad(wheelNet,p(i,.43,-1),p(i+1,.43,-1),p(i+1,.43,1),p(i,.43,1),i%2?rubber:rgb('#1d242b'));
+    for (const side of [-1,1]) {
+      quad(wheelNet,p(i,.43,side),p(i+1,.43,side),p(i+1,.235,side),p(i,.235,side),dark);
+      quad(wheelNet,p(i,.235,side),p(i+1,.235,side),p(i+1,0,side),p(i,0,side),i%4<2?metal:rgb('#5b6a75'));
     }
   }
 
@@ -34,7 +30,6 @@ window.createRecoveryMeshes = function ({mesh, quad, rgb}) {
     box(truck,[side*1.11,.71,-.92],[.115,.23,4.93],navy);
     box(truck,[side*1.025,.868,-.92],[.075,.035,4.82],lime);
     box(truck,[side*.86,.67,-3.38],[.31,.13,.03],rgb('#f44336'));
-    for (const axle of [-2.34,-1.42,2.31]) wheel(side*1.005,axle);
   }
   box(truck,[0,1.365,2.44],[2.17,1.57,1.79],navy);
   box(truck,[0,1.824,3.341],[1.84,.49,.021],rgb('#456473'));
@@ -52,7 +47,11 @@ window.createRecoveryMeshes = function ({mesh, quad, rgb}) {
   }
   for (const side of [-1,1]) box(reverseLights,[side*.74,.747,-3.44],[.18,.092,.018],rgb('#ecf9ff'));
   box(truck,[0,2.20,2.24],[1.13,.09,.24],dark);
-  box(lamp,[0,2.258,2.24],[1.02,.082,.206],rgb('#ffb82f'));
+  for (const side of [-1,1]) box(brakeLights,[side*.86,.67,-3.40],[.33,.15,.03],rgb('#ff3b2f'));
+  box(truck,[0,2.258,2.24],[1.02,.082,.206],rgb('#8a5a16'));
+  // The beacon is one bright face that turns inside its housing.
+  box(lamp,[0,0,.09],[.30,.13,.05],rgb('#ffc23a'));
+  box(beam,[0,0,.05],[.12,.10,.10],rgb('#ffe7a0'));
 
   // Winch drum housing mounted at the front edge of the flatbed deck right behind the cab.
   box(truck,[0,.92,1.30],[.58,.30,.42],dark);
@@ -90,20 +89,23 @@ window.createRecoveryMeshes = function ({mesh, quad, rgb}) {
   makePerson(driverSuit, suitBlue, ivory, rgb('#183044'));
   box(driverHelmet,[0,1.72,0],[.26,.22,.27],ivory);
 
-  box(leg,[0,-.382,0],[.149,.73,.163],navy);
-  box(leg,[0,-.766,.041],[.158,.109,.247],rubber);
-  box(leg,[0,-.555,0],[.153,.062,.174],tape);
-  box(driverLeg,[0,-.382,0],[.149,.73,.163],rgb('#183044'));
-  box(driverLeg,[0,-.766,.041],[.158,.109,.247],rubber);
-  box(arm,[0,-.219,0],[.103,.422,.115],highVis);
-  box(arm,[0,-.431,0],[.097,.146,.12],dark);
-  box(arm,[0,-.312,0],[.112,.054,.122],tape);
-  box(driverArm,[0,-.219,0],[.103,.422,.115],suitBlue);
-  box(driverArm,[0,-.431,0],[.097,.146,.12],dark);
+  // Limbs hang down from their joint: thigh and shin, upper arm and forearm with glove.
+  function limbs(trousers, sleeve, bands) {
+    const thigh=[],shin=[],upper=[],fore=[];
+    box(thigh,[0,-.205,0],[.155,.43,.172],trousers);
+    box(shin,[0,-.175,0],[.140,.37,.152],trousers);
+    box(shin,[0,-.366,.041],[.158,.109,.247],rubber);
+    box(upper,[0,-.125,0],[.108,.28,.120],sleeve);
+    box(fore,[0,-.105,0],[.098,.24,.108],sleeve);
+    box(fore,[0,-.250,0],[.097,.11,.12],dark);
+    if(bands){box(shin,[0,-.10,0],[.146,.062,.162],tape);box(fore,[0,-.06,0],[.104,.05,.114],tape);}
+    return Object.fromEntries(Object.entries({thigh,shin,upper,fore}).map(([name,out])=>[name,mesh(out)]));
+  }
 
   return {
-    truck:mesh(truck), crew:mesh(crew), crew2:mesh(crew2), driver:mesh(driverSuit),
-    leg:mesh(leg), driverLeg:mesh(driverLeg), arm:mesh(arm), driverArm:mesh(driverArm),
-    lamp:mesh(lamp), reverseLights:mesh(reverseLights), ramp:mesh(ramp), hook:mesh(hook)
+    truck:mesh(truck), wheel:mesh(wheelNet), brakeLights:mesh(brakeLights),
+    crew:{body:mesh(crew),...limbs(navy,highVis,true)}, crew2:{body:mesh(crew2),...limbs(navy,highVisAlt,true)},
+    driver:{body:mesh([...driverSuit,...driverHelmet]),...limbs(rgb('#183044'),suitBlue,false)},
+    lamp:mesh(lamp), beam:mesh(beam), reverseLights:mesh(reverseLights), ramp:mesh(ramp), hook:mesh(hook)
   };
 };

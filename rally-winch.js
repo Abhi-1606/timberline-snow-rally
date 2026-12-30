@@ -125,6 +125,40 @@ window.rallyWinch = (() => {
     }
     return null;
   }
+  // Turns the coarse search result into a drivable line: rounded, evenly curved, and marked with the
+  // distance left to the next point where the truck must stop and change direction.
+  function drivable(route,world,objects){
+    const legs=[[route[0]]];
+    let facing=0;
+    for(let i=1;i<route.length;i++){
+      const a=route[i-1],b=route[i];
+      if(distance(a,b)<.02&&Math.abs(angle(a.yaw,b.yaw))<.01)continue;
+      const side=Math.cos(heading(a,b)-(a.yaw+angle(a.yaw,b.yaw)/2))<0?-1:1;
+      if(facing&&side!==facing)legs.push([a]);
+      facing=side;
+      legs.at(-1).push(b);
+    }
+    const safe=points=>points.every((p,i)=>!i||sweep(points[i-1],p,truckSize,world,objects));
+    const line=[];
+    for(const leg of legs){
+      let best=leg;
+      for(const passes of [14,6,2,0]){
+        let points=leg.slice();
+        for(let k=0;k<passes;k++)points=points.map((p,i)=>i&&i<points.length-1?mix(p,mix(points[i-1],points[i+1],.5),.5):p);
+        for(let k=0;k<3&&points.length>2;k++)points=points.flatMap((p,i)=>i===points.length-1?[p]:
+          i?[mix(p,points[i+1],.25),mix(p,points[i+1],.75)]:[p,mix(p,points[i+1],.75)]);
+        if(safe(points)){best=points;break;}
+      }
+      let left=0;
+      const marked=best.map(p=>({...p}));
+      for(let i=marked.length-1;i>=0;i--){
+        if(i<marked.length-1)left+=distance(marked[i],marked[i+1]);
+        marked[i].left=left;
+      }
+      line.push(...(line.length?marked.slice(1):marked));
+    }
+    return line;
+  }
   function findPull(wreck,size,park,end,world,objects){
     const anchor=offset(park,0,-truckSize.long);
     const stepDirection=heading(wreck,anchor);
@@ -181,7 +215,7 @@ window.rallyWinch = (() => {
       for(const start of sorted.slice(0,5)){
         const route=pathTo(park,start,world,fixed,{vehicle:true,limit:1050});
         if(!route)continue;
-        return {end,park,pull,towPoint,door,walking,route:route.reverse()};
+        return {end,park,pull,towPoint,door,walking,route:drivable(route.reverse(),world,fixed)};
       }
     }
     return null;
@@ -199,7 +233,10 @@ window.rallyWinch = (() => {
   }
   function follow(job,field,route,speed,dt,size,obstacles){
     if(job.index>=route.length)return 'done';
-    const pose=job[field],next=route[job.index];
+    const pose=job[field];
+    // A fine route can have several points inside one step.
+    while(field==='truck'&&job.index<route.length-1&&route[job.index].left>0&&distance(pose,route[job.index])<speed*dt)job.index++;
+    const next=route[job.index];
     const gap=distance(pose,next);
     const step=Math.min(1,speed*dt/Math.max(.000001,gap));
     const movement=mix(pose,next,step);
@@ -255,10 +292,13 @@ window.rallyWinch = (() => {
     if(job.phase==='approach'||job.phase==='depart'){
       const departing=job.phase==='depart';
       const obstacles=departing?[...objects]:[...objects,car];
-      const route=job.route??(departing?plan.route.slice().reverse():plan.route);
-      const stopping=distance(job.truck,route.at(-1));
-      const desired=Math.min(departing?6.6:6,Math.sqrt(stopping*3.6)+.2);
-      job.speed+=(desired-job.speed)*Math.min(1,dt*2.8);
+      if(departing)job.leaving??=drivable(plan.route.slice().reverse(),world,objects);
+      const route=job.route??(departing?job.leaving:plan.route);
+      // Pull away gently, slow down in good time, and stop before every change of direction.
+      const next=route[Math.min(job.index,route.length-1)];
+      const stopping=distance(job.truck,next)+(next.left??0)+(departing&&!route.some((p,i)=>i>=job.index&&i<route.length-1&&p.left===0)?14:0);
+      const desired=Math.min(departing?6.6:6,Math.sqrt(stopping*2.9)+.18);
+      job.speed=Math.max(0,job.speed+clamp(desired-job.speed,-4*dt,1.9*dt));
       // While the truck drives in, keep the driver walking cleanly to the safe side spot.
       if(!departing && job.driverActor){
         const safeStand = job.driverSafe ?? offset(job.wreck, -size.wide - 1.75, -.5);
@@ -283,9 +323,9 @@ window.rallyWinch = (() => {
       }
       // The job is done once the car is aboard. Passing traffic can hold the truck only for a moment.
       if(departing&&result==='blocked')job.held=(job.held??0)+dt;
-      if(departing&&(job.held>2||job.clock>14)){job.speed=0;phase(job,'complete');return;}
+      if(departing&&(job.held>2||job.clock>10)){job.speed=0;phase(job,'complete');return;}
       if(result==='done'){
-        job.speed=0;job.route=null;
+        job.speed=0;job.route=null;job.reversing=false;
         if(departing)phase(job,'complete');
         else phase(job,'park');
       }else if(result==='blocked'){
@@ -293,7 +333,7 @@ window.rallyWinch = (() => {
         if(job.stalled>1){
           const starts=departing?world.starts(job.wreck):[plan.park];
           const alternative=job.replans++<3?starts.slice(0,5).map(end=>pathTo(job.truck,end,world,obstacles,{vehicle:true})).find(Boolean):null;
-          if(alternative){job.route=alternative;job.index=1;job.stalled=0;}
+          if(alternative){job.route=drivable(alternative,world,obstacles);job.index=1;job.stalled=0;}
           else if(job.replans>3)phase(job,'blocked');
           else job.stalled=.55;
         }

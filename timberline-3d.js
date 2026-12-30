@@ -67,6 +67,8 @@ function createTimberlineRenderer(canvas,course){
     uniform float uClip;
     uniform float uSnowSize;
     uniform vec2 uOblique;
+    uniform vec4 uDent;
+    uniform vec3 uBody;
     uniform mat4 uLightMatrix;
     varying vec3 vColor;
     varying float vDepth;
@@ -75,8 +77,35 @@ function createTimberlineRenderer(canvas,course){
     varying vec3 vLocal;
     varying vec4 vLightPos;
     varying vec3 vRoad;
+    // Bodywork crushed at the front, rear, left and right, in proportion to the damage there.
+    vec3 crumple(vec3 p) {
+      vec3 q=p/uBody;
+      float n=sin(q.x*7.3+q.y*11.0+1.3)*sin(q.z*9.1-q.y*6.7+q.x*3.1)*.65+sin(q.x*17.0+q.z*13.0)*sin(q.y*19.0+q.x*5.0+2.0)*.35;
+      float low=smoothstep(1.05,.50,q.y);
+      float front=smoothstep(.85,1.95,q.z)*uDent.x,back=smoothstep(.95,1.95,-q.z)*uDent.y*(1.0-.75*smoothstep(1.02,1.16,q.y));
+      // The bonnet folds up in a ridge while the nose is pushed in, one corner more than the other.
+      float fold=exp(-pow((q.z-1.20)/.24,2.0))*smoothstep(.70,.84,q.y)*(1.0-smoothstep(1.03,1.12,q.y))*smoothstep(1.0,.45,abs(q.x));
+      q.z-=front*(.27+.17*n+.05*q.x)*(.55+.45*low);
+      q.y+=uDent.x*fold*(.15+.05*sin(q.x*5.0+.6))+front*n*.055-front*low*.035;
+      q.x+=front*n*.045;
+      float lid=exp(-pow((q.z+1.62)/.20,2.0))*smoothstep(.72,.90,q.y)*(1.0-smoothstep(1.02,1.12,q.y));
+      q.z+=back*(.24+.16*n-.05*q.x)*(.6+.4*low);
+      q.y+=uDent.y*lid*(.09+.04*sin(q.x*6.0))+back*n*.06;
+      float side=q.x<0.0?uDent.z:uDent.w;
+      float door=smoothstep(.52,.90,abs(q.x))*exp(-pow((q.z+.10)/.92,2.0))*smoothstep(.12,.36,q.y)*(1.0-smoothstep(.98,1.24,q.y));
+      q.x-=sign(q.x)*side*door*(.155+.085*n);
+      return q*uBody;
+    }
     void main() {
-      vec3 world = uOrigin + uRight * aPosition.x + uUp * aPosition.y + uForward * aPosition.z;
+      vec3 place=aPosition,facing=aNormal;
+      if(dot(uDent,vec4(1.0))>.002){
+        place=crumple(aPosition);
+        if(dot(aNormal,aNormal)>.1){
+          vec3 t=normalize(abs(aNormal.y)<.9?cross(vec3(0.0,1.0,0.0),aNormal):cross(vec3(1.0,0.0,0.0),aNormal)),b=cross(aNormal,t);
+          facing=normalize(cross(crumple(aPosition+t*.03)-place,crumple(aPosition+b*.03)-place));
+        }
+      }
+      vec3 world = uOrigin + uRight * place.x + uUp * place.y + uForward * place.z;
       vec3 delta = world - uEye;
       float depth = dot(delta, uViewForward);
       gl_Position = vec4(dot(delta, uViewRight) * uLens.x, dot(delta, uViewUp) * uLens.y,
@@ -90,7 +119,7 @@ function createTimberlineRenderer(canvas,course){
       vColor=vec3(aColor.r-2.0*surfaceClass,aColor.gb);
       vDepth = depth;
       vWorld = world;
-      vNormal = uRight*aNormal.x+uUp*aNormal.y+uForward*aNormal.z;
+      vNormal = uRight*facing.x+uUp*facing.y+uForward*facing.z;
       vLightPos = uLightMatrix * vec4(world, 1.0);
       vRoad=surfaceClass>.5?vec3(0.0,0.0,-surfaceClass):aRoad;
       float pSize = uSnowSize * (vColor.r < 0.36 ? 2.6 + aColor.g * 2.1 : aColor.g > .40 ? aColor.g * 8.2 : (.42 + aColor.g)) / max(depth, 1.0);
@@ -115,6 +144,9 @@ function createTimberlineRenderer(canvas,course){
     uniform sampler2D uReflection,uSnowNormal,uRoadNormal,uShadowMap,uRoadData,uMaterials,uNoise;
     uniform float uFrozenWater,uCourseMeters,uShadowTexel,uRoadWidth;
     uniform vec2 uCoating;
+    uniform vec4 uWear;
+    uniform vec3 uBroken;
+    uniform vec3 uShell;
     uniform vec3 uFogColor,uFogGlow,uSun,uSunColor,uAmbient,uBounce,uEnvTop,uEnvMid,uEnvLow,uLamp,uBeam,uEye;
     uniform float uFogDensity,uFogBase,uExposure,uCover,uNight,uDirectional,uInterior;
     uniform float uSnowPack,uTestSurface,uBeamReach,uLampStrength,uDisplay;
@@ -391,6 +423,41 @@ function createTimberlineRenderer(canvas,course){
         }else if(cls<5.5){albedo=vColor;rough=.10;coat=1.0;emission=vColor*(.32+uNight*2.4);}
         else if(cls<6.5){albedo=vColor*mix(.86,1.08,flake.g);rough=.54;coat=.12;}
         else {albedo=vColor*.82;rough=.12;coat=1.0;emission=vColor*vColor*(.16+uNight*.55);}
+        if(uWear.x+uWear.y+uWear.z+uWear.w+uBroken.x>.002){
+          vec3 q=vLocal/uShell;
+          float side=q.x<0.0?uWear.z:uWear.w;
+          float hurt=max(max(smoothstep(.75,1.75,q.z)*uWear.x,smoothstep(.85,1.75,-q.z)*uWear.y),
+            side*smoothstep(.62,.86,abs(q.x))*(1.0-smoothstep(1.2,1.7,abs(q.z))));
+          if(cls<1.5){
+            // Cracks run out from the point of impact and cross in rings. Then the pane turns to crumbs with holes in it.
+            bool screen=q.z>.05&&abs(q.x)<.78;
+            float loss=screen?uBroken.x:max(q.z<-.75?uWear.y*1.05-.22:0.0,side*1.05-.30);
+            vec2 c=screen?vec2(q.x-.22,(q.y-1.12)*1.7):vec2(q.z*.8+.2,(q.y-1.12)*1.6);
+            float r=length(c),a=atan(c.y,c.x),jag=sin(a*5.0+r*19.0)*.10+sin(a*11.0-r*31.0)*.05;
+            float spoke=abs(fract(a*2.23+jag)-.5),ring=abs(fract(r*6.5+jag*1.6)-.5),reach=loss*1.25;
+            float line=max(smoothstep(.055/(.35+r*2.2),.0,spoke),smoothstep(.07,.0,ring)*step(.35,fract(a*1.1+floor(r*6.5)*.37)));
+            line*=smoothstep(reach,reach*.45,r)*step(.05,loss);
+            float crumbs=smoothstep(.62,.80,loss);
+            vec2 id=floor((c+jag*.05)*26.0);float bit=fract(sin(dot(id,vec2(12.98,78.23)))*43758.5);
+            line=max(line,crumbs*(.35+.5*bit));
+            albedo=mix(albedo,vec3(.70,.78,.82),line*.85);rough=mix(rough,.55,line);coat*=1.0-line*.7;
+            float hole=crumbs*step(r+bit*.16,.10+(loss-.62)*1.05);
+            if(hole>.5){albedo=vec3(.012,.015,.018);rough=1.0;coat=0.0;}
+          }else{
+            if(cls>4.5&&cls<5.5&&q.z>.5&&q.y<1.0&&(q.x<0.0?uBroken.y:uBroken.z)<.5||cls>6.5&&uWear.y>.62&&q.x<0.0){
+              albedo=vec3(.055,.065,.075);emission=vec3(0.0);rough=.62;coat=.25;
+            }
+            if(noisy&&hurt>.04&&cls<4.5){
+              // Long scrapes down to primer and bare metal, with chips around them.
+              float line=noiseAt(vec2(vLocal.z*.16+vLocal.x*.10,vLocal.y*2.6+vLocal.x*.22)).g*.62+noiseAt(vLocal.zy*vec2(.6,4.4)+vLocal.x*.7).r*.38;
+              float chip=noiseAt(vLocal.zy*1.9+vLocal.x*1.3).b;
+              float gone=smoothstep(.80-hurt*.30,.86-hurt*.28,line+.10*chip);
+              vec3 bare=cls<2.5?vec3(.12,.13,.14):mix(vec3(.30,.31,.32),vec3(.58,.60,.62),chip);
+              albedo=mix(albedo,bare,gone*.9);rough=mix(rough,.58,gone);coat*=1.0-gone*.85;
+              albedo*=1.0-hurt*.16;coat*=1.0-hurt*.25;
+            }
+          }
+        }
         if(uCoating.x>.004&&cls>1.5&&cls<7.5&&cls!=5.0){
           // Spray collects behind the arches, along the sills, on the tail and on flat ledges.
           float low=1.0-smoothstep(.20,.72,vLocal.y);
@@ -761,7 +828,7 @@ function createTimberlineRenderer(canvas,course){
   gl.enableVertexAttribArray(colors);
   const uniforms = Object.fromEntries(
     ['Oblique','Noise','RoadWidth','FogGlow','FogBase','SunColor','Ambient','Bounce','EnvTop','EnvMid','EnvLow','Exposure','Drift','Interior','FrozenWater','Materials','CourseMeters','ShadowTexel','Coating','Origin','Right','Up','Forward','Eye','ViewRight','ViewUp','ViewForward','Lens','Shift','Opacity','Clip','Snow','SnowSize','Ground','Track','FogColor','Sun','Lamp','Beam','FogDensity','Cover','Night','Directional','Mirror','Reflection','SnowNormal','RoadNormal','ShadowMap','LightMatrix','Resolution','FxNoise','FxNormals','FxRoughness','FxAO','FxHdri','FxShadows','FxReflection','FxSSS','CarPass','HasIceRefl','CarCount']
-      .concat(['RoadData','SnowPack','TestSurface','BeamReach','LampStrength','StreetCount','Display','LampHealth']).map(name => [name, gl.getUniformLocation(program, 'u' + name)])
+      .concat(['RoadData','SnowPack','TestSurface','BeamReach','LampStrength','StreetCount','Display','LampHealth','Dent','Body','Wear','Broken','Shell']).map(name => [name, gl.getUniformLocation(program, 'u' + name)])
   );
   const streetLoc=gl.getUniformLocation(program,'uStreet[0]');
   const carPosLoc = gl.getUniformLocation(program, 'uCarPos[0]');
@@ -1233,32 +1300,46 @@ function createTimberlineRenderer(canvas,course){
     return rivalMeshes[livery]??=unpooled(()=>{
       const faces=window.createRallyFleet(true,vehicles[livery])[0];
       const wheels=wheelNets(faces);
-      return {body:carMesh(faces.filter(face=>!face.wheelPart)),wheels,pivots:wheels.map(wheel=>wheel.pivot)};
+      return {...shellNets(faces.filter(face=>!face.wheelPart)),wheels,pivots:wheels.map(wheel=>wheel.pivot)};
     });
   }
   function prepareModels(player,racers){
     for(let i=0;i<racers.length;i++)if(!rivalMeshes[racers[i].livery]){rivalMesh(racers[i].livery);return;}
     interior(player.vehicle?.index??0);
   }
+  // The bumpers are separate meshes, so they can hang or fall off. Behind them sits the crash beam.
+  function shellNets(faces){
+    const low=Math.min(...faces.flatMap(f=>f.kind==='metal'?[]:f.points.map(p=>p[2]))),high=Math.max(...faces.flatMap(f=>f.points.map(p=>p[2])));
+    const tall=Math.max(...faces.flatMap(f=>f.points.map(p=>p[2]>high-.4?p[1]:0)))/.80;
+    const front=[],rear=[],body=[];
+    for(const face of faces){
+      const all=test=>face.points.every(test);
+      if(all(([,y,z])=>z>high-.36&&y<.50*tall))front.push(face);
+      else if(face.kind!=='metal'&&all(([,y,z])=>z<low+.34&&y<.63*tall&&y>.17))rear.push(face);
+      else body.push(face);
+    }
+    const plate=(z,y0,y1,color,kind)=>body.push({color,kind,points:[[-.74,y0*tall,z],[.74,y0*tall,z],[.74,y1*tall,z],[-.74,y1*tall,z]]});
+    for(const [end,sign] of [[high,-1],[low,1]]){
+      plate(end+sign*.40,.20,.60,'#0b0e11','trim');plate(end+sign*.36,.34,.45,'#7b8790','metal');
+      plate(end+sign*.365,.24,.27,'#4a545c','metal');
+    }
+    return {body:carMesh(body),frontBumper:carMesh(front),rearBumper:carMesh(rear),ends:[high,low],tall};
+  }
   const lod=vehicles.map(vehicle=>carMesh(window.createRallyFleet(true,vehicle,true)[0]));
-  let playerMesh, previousVehicle, previousCondition;
+  let playerMesh, previousVehicle;
   const wheelSpin=[0,0,0,0];
   let wheelRun = null;
   const interiors = new Map();
   let playerFaces=null;
-  function selectedMesh(vehicle,damage){
-    const condition=window.rallyDamage.zoneKey(damage);
-    if(playerMesh && previousVehicle===vehicle && previousCondition===condition)return playerMesh;
-    return unpooled(()=>buildSelected(vehicle,damage,condition));
+  function selectedMesh(vehicle){
+    return playerMesh&&previousVehicle===vehicle?playerMesh:unpooled(()=>buildSelected(vehicle));
   }
-  function buildSelected(vehicle,damage,condition){
-    const sameCar=playerMesh&&previousVehicle===vehicle;
+  function buildSelected(vehicle){
     if(playerMesh){
-      for(const net of [playerMesh.body,playerMesh.brake,playerMesh.reverse,playerMesh.aux])release(net);
-      if(!sameCar)for(const net of [playerMesh.simple,...playerMesh.wheels.map(w=>w.net)])release(net);
+      for(const net of [playerMesh.body,playerMesh.frontBumper,playerMesh.rearBumper,playerMesh.brake,playerMesh.reverse,playerMesh.aux,
+        playerMesh.simple,...playerMesh.wheels.map(w=>w.net)])release(net);
     }
-    // Damage only changes the body, so wheels and base geometry survive an impact.
-    if(!sameCar||!playerFaces){
+    {
       const rimHex=vehicle?.rimColor;
       const bright=color=>{const c=vehicleColor(color);return (c[0]+c[1]+c[2])/3>=.34;};
       playerFaces=(vehicle?window.createRallyFleet(true,vehicle)[0]:standardFaces).map(face=>
@@ -1266,12 +1347,11 @@ function createTimberlineRenderer(canvas,course){
         rimHex&&face.wheelPart&&face.kind==='metal'&&bright(face.color)?{...face,color:rimHex}:face);
     }
     const standard=playerFaces.filter(face=>!face.wheelPart);
-    const bodyFaces=vehicle&&damage?window.rallyDamage.deform(standard,damage,window.rallyGarage.cars[vehicle.index]):standard;
-    const lamps=bodyFaces.filter(face=>face.color==='#ff4652');
+    const lamps=standard.filter(face=>face.color==='#ff4652');
     const tail=Math.min(...lamps.flatMap(face=>face.points.map(p=>p[2])));
     const [sx,sy,sz]=vehicle?window.rallyGarage.cars[vehicle.index].size:[1,1,1];
     let lensDepth=1.84*sz;
-    for(const face of bodyFaces)for(const p of face.points)if(p[1]>.48*sy&&p[1]<.84*sy&&Math.abs(p[0])<.6)lensDepth=Math.max(lensDepth,p[2]);
+    for(const face of standard)for(const p of face.points)if(p[1]>.48*sy&&p[1]<.84*sy&&Math.abs(p[0])<.6)lensDepth=Math.max(lensDepth,p[2]);
     const aux=carMesh([-.41,-.18,.18,.41].map(x=>({color:'#fff4c7',kind:'lens',points:Array.from({length:18},(_,i)=>{
       const angle=i*Math.PI/9;
       return [x*sx+Math.cos(angle)*.076,.592*sy+Math.sin(angle)*.071,lensDepth+.013];
@@ -1281,13 +1361,13 @@ function createTimberlineRenderer(canvas,course){
       points:[[side*.46*sx,.70*sy,tail-.012],[side*.62*sx,.70*sy,tail-.012],
         [side*.62*sx,.742*sy,tail-.012],[side*.46*sx,.742*sy,tail-.012]]})));
     playerMesh={
-      body:carMesh(bodyFaces),
-      wheels:sameCar?playerMesh.wheels:wheelNets(playerFaces),
-      simple:sameCar?playerMesh.simple:carMesh(window.createRallyFleet(true,vehicle??vehicles[0],true)[0]),
+      ...shellNets(standard),
+      wheels:wheelNets(playerFaces),
+      simple:carMesh(window.createRallyFleet(true,vehicle??vehicles[0],true)[0]),
       brake:brakeLights,reverse:reverseLights,aux
     };
     playerMesh.pivots=playerMesh.wheels.map(wheel=>wheel.pivot);
-    previousVehicle=vehicle;previousCondition=condition;
+    previousVehicle=vehicle;
     return playerMesh;
   }
   const shadow = mesh(Array.from({length: 18}, (_, i) => {
@@ -1669,23 +1749,124 @@ function createTimberlineRenderer(canvas,course){
     const {distance,lateral,row}=locate([point.x,0,point.z],estimate);
     return {distance,lane:lateral/5,height:surface(row,lateral,roadHeight(lateral,distance))[1]};
   }
+  // Sets how damaged the next bodywork is drawn. Wheels and everything else are drawn undamaged.
+  const looks=new WeakMap();
+  function setWear(car,condition=car?.damage){
+    const look=window.rallyDamage.appearance(car?condition:null),size=car?.spec?.size;
+    gl.uniform4fv(uniforms.Dent,look.dent);gl.uniform4fv(uniforms.Wear,look.dent);
+    if(size){gl.uniform3fv(uniforms.Body,size);gl.uniform3fv(uniforms.Shell,size);}
+    gl.uniform3f(uniforms.Broken,look.glass,look.lamps[0],look.lamps[1]);
+    return look;
+  }
+  function drawShell(model,car,position,right,vertical,forward,elapsed,condition=car.damage){
+    const look=setWear(car,condition),known=looks.get(car);
+    draw(model.body,position,right,vertical,forward);
+    const at=([x,y,z])=>add(add(add(position,scale(right,x)),scale(vertical,y)),scale(forward,z));
+    for(const [name,index] of [['front',0],['rear',1]]){
+      const net=index?model.rearBumper:model.frontBumper,state=look[name];
+      if(state==='gone'){
+        // Only a part that was still on a moment ago falls off here. After a jump in a replay it is simply missing.
+        if(known&&known[name]!=='gone'&&elapsed>=known.time&&elapsed-known.time<400)
+          dropPart(net,position,right,vertical,forward,car,[0,.34*model.tall,model.ends[index]]);
+        continue;
+      }
+      if(state==='on'){draw(net,position,right,vertical,forward);continue;}
+      // Held by one end, the bumper drags and shakes with the speed of the car.
+      const side=(condition.left??0)>(condition.right??0)?1:-1,pace=Math.min(1,Math.abs(car.speed??0)/90);
+      const angle=side*(.13+.025*pace*Math.sin(elapsed*.031)),c=Math.cos(angle),n=Math.sin(angle);
+      const r=add(scale(right,c),scale(vertical,n)),v=add(scale(vertical,c),scale(right,-n));
+      const pivot=[side*.70,.40*model.tall,0],from=at(pivot);
+      draw(net,subtract(from,add(scale(r,pivot[0]),scale(v,pivot[1]))),r,v,forward);
+    }
+    const sum=look.dent[0]+look.dent[1]+look.dent[2]+look.dent[3];
+    if(known&&elapsed>=known.time&&elapsed-known.time<400&&sum>known.sum+.10){
+      const worst=look.dent.map((d,i)=>d-known.dent[i]),i=worst.indexOf(Math.max(...worst));
+      const spot=[[0,.5,1.8],[0,.5,-1.8],[-.9,.6,0],[.9,.6,0]][i];
+      for(let k=0;k<Math.min(8,2+Math.round((sum-known.sum)*9));k++)dropPart(chips[k%chips.length],position,right,vertical,forward,car,spot,k+1);
+    }
+    looks.set(car,{time:elapsed,front:look.front,rear:look.rear,dent:look.dent,sum});
+    setWear(null);
+  }
+  // Parts that come off tumble, land on the road and stay for a while.
+  const chipFaces=(w,h,d,color)=>{
+    const p=[[-w,-h,-d],[w,-h,-d],[w,h,-d],[-w,h,-d],[-w,-h,d],[w,-h,d],[w,h,d*.4],[-w*.7,h,d]];
+    return [[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]].map(f=>({color,kind:'trim',points:f.map(i=>p[i])}));
+  };
+  const chips=[[.09,.012,.05,'#1b2128'],[.05,.02,.07,'#d5dde2'],[.13,.01,.03,'#2b343c'],[.04,.03,.04,'#7b8790']].map(c=>carMesh(chipFaces(...c)));
+  const parts=[];
+  function dropPart(net,position,right,vertical,forward,car,spot,seed=0){
+    unpooled(()=>{
+      const at=add(add(add(position,scale(right,spot[0])),scale(vertical,spot[1])),scale(forward,spot[2])),speed=(car.speed??0)/3.6;
+      const rand=k=>hash(seed*7.3+k+parts.length*3.1)-.5,whole=!seed;
+      parts.push({net,whole,centre:whole?spot.slice():[0,0,0],at,distance:car.distance,time:null,rest:false,since:null,tint:car,
+        velocity:add(add(scale(forward,speed*(whole?.72:.45)+(spot[2]>0?1:-1)*(whole?.4:1.5)),scale(right,rand(1)*(whole?1:5)+spot[0]*1.6)),[0,whole?1.6:2.2+rand(2)*3,0]),
+        axes:[[...right],[...vertical],[...forward]],turn:[rand(3)*(whole?3:14),rand(4)*(whole?2.4:14),rand(5)*(whole?3:14)]});
+      if(parts.length>44)parts.shift();
+    });
+  }
+  function drawParts(elapsed,eye,moving){
+    for(let i=parts.length-1;i>=0;i--){
+      const p=parts[i];
+      const dt=p.time==null?.016:(elapsed-p.time)/1000;
+      p.since??=elapsed;p.time=elapsed;
+      if(dt<0||dt>2||elapsed-p.since>(p.whole?40000:14000)){parts.splice(i,1);continue;}
+      if(!p.rest&&moving&&dt>0){
+        const step=Math.min(.05,dt);
+        p.velocity[1]-=9.81*step;
+        for(let k=0;k<3;k++)p.at[k]+=p.velocity[k]*step;
+        const floor=snowHeight(p.at,p.distance)+(p.whole?.10:.02);
+        const [x,y,z]=p.turn.map(n=>n*step);
+        // Small rotations about the part's own axes.
+        const [a,b,c]=p.axes,na=unit(add(add(a,scale(b,z)),scale(c,-y))),nc=unit(add(add(c,scale(a,y)),scale(b,-x))),nb=unit(cross(nc,na));
+        p.axes=[[...na],[...nb],[...unit(cross(na,nb))]];
+        if(p.at[1]<floor){
+          p.at[1]=floor;p.velocity[1]*=-.22;p.velocity[0]*=.62;p.velocity[2]*=.62;p.turn=p.turn.map(n=>n*.5);
+          if(Math.hypot(...p.velocity)<.5)p.rest=true;
+        }
+      }
+      if(Math.hypot(p.at[0]-eye[0],p.at[2]-eye[2])>90)continue;
+      const [r,v,f]=p.axes,c=p.centre,origin=subtract(p.at,add(add(scale(r,c[0]),scale(v,c[1])),scale(f,c[2])));
+      if(p.whole)setWear(p.tint);
+      draw(p.net,origin,r,v,f);
+      if(p.whole)setWear(null);
+    }
+  }
+
   function drawRecovery(job,elapsed,motion){
     if(!job?.truck||job.phase==='dispatch')return;
     const pose=job.truck,estimate=job.distance;
     const {offset}=window.rallyWinch;
     const ground=p=>recoveryProjection(p,estimate).height;
     const direction=[Math.sin(pose.yaw),0,Math.cos(pose.yaw)];
-    const pitch=clamp((ground(offset(pose,0,2.25))-ground(offset(pose,0,-2.25)))/4.5,-.4,.4);
-    const roll=clamp((ground(offset(pose,1.02,0))-ground(offset(pose,-1.02,0)))/2.04,-.3,.3);
+    const drive=truckDrive(job,elapsed);
+    const pitch=clamp((ground(offset(pose,0,2.25))-ground(offset(pose,0,-2.25)))/4.5,-.4,.4)+drive.dive;
+    const roll=clamp((ground(offset(pose,1.02,0))-ground(offset(pose,-1.02,0)))/2.04,-.3,.3)+drive.lean;
     const forward=unit([direction[0],pitch,direction[2]]);
     const right=unit(cross(add(up,scale(cross(up,direction),-roll)),forward));
     const vertical=unit(cross(forward,right));
-    const contact=[[-1,-2.34],[1,-2.34],[-1,-1.42],[1,-1.42],[-1,2.31],[1,2.31]]
-      .map(([x,z])=>ground(offset(pose,x,z))-right[1]*x-forward[1]*z);
-    const truck=[pose.x,Math.max(...contact)+.017,pose.z];
+    // The body rides on the average of its wheels; each wheel follows the ground within its spring travel.
+    const wheels=[[-1.005,-2.34],[1.005,-2.34],[-1.005,-1.42],[1.005,-1.42],[-1.005,2.31],[1.005,2.31]]
+      .map(([x,z])=>({x,z,height:ground(offset(pose,x,z))-right[1]*x-forward[1]*z}));
+    const mean=wheels.reduce((sum,wheel)=>sum+wheel.height,0)/6,top=Math.max(...wheels.map(wheel=>wheel.height));
+    const truck=[pose.x,Math.max(mean,top-.14)+.017,pose.z];
     draw(rescue.truck,truck,right,vertical,forward);
-    if(!motion||Math.floor(elapsed/155)%2===0)draw(rescue.lamp,truck,right,vertical,forward);
-    if(job.reversing)draw(rescue.reverseLights,truck,right,vertical,forward);
+    for(const wheel of wheels){
+      const travel=clamp(wheel.height+.017-truck[1],-.12,.14);
+      const hub=add(add(add(truck,scale(right,wheel.x)),scale(forward,wheel.z)),scale(vertical,.43+travel));
+      const turn=wheel.z>0?drive.steer:0,ahead=add(scale(forward,Math.cos(turn)),scale(right,Math.sin(turn)));
+      const axle=add(scale(right,Math.cos(turn)),scale(forward,-Math.sin(turn)));
+      draw(rescue.wheel,hub,axle,add(scale(vertical,Math.cos(drive.spin)),scale(ahead,Math.sin(drive.spin))),
+        add(scale(ahead,Math.cos(drive.spin)),scale(vertical,-Math.sin(drive.spin))));
+    }
+    const beaconAt=add(add(truck,scale(vertical,2.27)),scale(forward,2.24));
+    for(const [side,start] of [[-.34,0],[.34,Math.PI*.6]]){
+      const sweep=motion?elapsed*.0095+start:start;
+      draw(rescue.lamp,add(beaconAt,scale(right,side)),add(scale(right,Math.cos(sweep)),scale(forward,-Math.sin(sweep))),vertical,
+        add(scale(forward,Math.cos(sweep)),scale(right,Math.sin(sweep))));
+      draw(rescue.beam,add(beaconAt,scale(right,side)),right,vertical,forward);
+    }
+    if(drive.braking)draw(rescue.brakeLights,truck,right,vertical,forward);
+    if(job.reversing&&(job.phase==='approach'||job.phase==='depart'))draw(rescue.reverseLights,truck,right,vertical,forward);
     // Articulated rear loading ramps: folded upright (ramp=0) -> angled down to snow (ramp=1).
     const rampOpen=job.ramp??0;
     const rampAngle=hold(Math.PI*.48, -.30, rampOpen);
@@ -1728,39 +1909,83 @@ function createTimberlineRenderer(canvas,course){
       const hRight=unit(cross(up,hDir));
       draw(rescue.hook,b,hRight,unit(cross(hDir,hRight)),hDir);
     }
-    function drawActor(actor, meshBody, meshLeg, meshArm, walked, kneeling, stepH, waving=false) {
+    const exitH=job.phase==='exit'?.46*(1-clamp(job.clock/.42,0,1)):job.phase==='board'?.46*clamp(job.clock/.42,0,1):0;
+    const hooking=job.phase==='attach'||job.phase==='walk'&&!job.hasHook&&(job.hookClock??0)>0;
+    const folding=(job.phase==='walk'||job.phase==='attach'||job.phase==='secure')&&job.ramp>0&&job.ramp<1;
+    drawActor(job.worker,rescue.crew,crewPose(drive,0,job.walked,hooking?'kneel':job.carryingCable?'carry':''),job.phase==='secure'?(job.w1Step??0):exitH);
+    // The second crew member works the ramps, then guides the winch with raised arms.
+    drawActor(job.worker2,rescue.crew2,crewPose(drive,1,job.walked2,folding?'kneel':['return','winch','board','righting'].includes(job.phase)?'winch':''),job.phase==='secure'?(job.w2Step??0):exitH);
+    // The driver waves the truck back to the car, and waves it off at the end.
+    drawActor(job.driverActor,rescue.driver,crewPose(drive,2,job.driverWalked,
+      job.driverWaving?'wave':job.phase==='approach'&&job.reversing?'guide':''),0);
+    function drawActor(actor,suit,pose,lift){
       if(!actor)return;
-      const dir=[Math.sin(actor.yaw),0,Math.cos(actor.yaw)];
-      const across=unit(cross(up,dir));
-      const stride=waving?0:Math.sin(walked*5.7)*.45;
-      const floor=[actor.x,ground(actor)-kneeling*.30+Math.abs(stride)*.04+stepH,actor.z];
-      const torso=unit(add(up,scale(dir,kneeling*.52)));
-      const torsoForward=unit(cross(across,torso));
-      const joint=(x,y)=>add(add(floor,scale(across,x)),scale(torso,y));
-      draw(meshBody,floor,across,torso,torsoForward);
+      const dir=[Math.sin(actor.yaw),0,Math.cos(actor.yaw)],across=unit(cross(up,dir));
+      const {stride,kneel,phase,action,strength}=pose;
+      // Kneeling puts the left knee on the snow and the right foot in front.
+      const hips=.79-kneel*.37+Math.abs(Math.cos(phase))*stride*.035;
+      const floor=[actor.x,ground(actor)+lift,actor.z],lean=stride*.07+kneel*.30;
+      const torso=unit(add(up,scale(dir,lean))),torsoForward=unit(cross(across,torso));
+      const hip=add(floor,scale(up,hips)),body=add(hip,scale(torso,-.79));
+      draw(suit.body,body,across,torso,torsoForward);
+      // Angles are measured from straight down towards the front.
+      const part=(net,at,swing,out=0)=>{
+        const down=unit(add(add(scale(up,-Math.cos(swing)),scale(dir,Math.sin(swing))),scale(across,out)));
+        const y=scale(down,-1),x=unit(cross(y,dir)),z=unit(cross(x,y));
+        draw(net,at,x,y,z);
+        return down;
+      };
+      const time=elapsed*.001;
       for(const side of [-1,1]){
-        const swing=stride*side;
-        const legUp=unit(add(up,scale(dir,-swing-kneeling*.21)));
-        let armUp=unit(add(up,scale(dir,swing+kneeling*1.05)));
-        let armAcross=across;
-        // Friendly goodbye wave with right arm raised clearly out to the side!
-        if(waving && side===1){
-          const sway=Math.sin(elapsed*.012)*.46;
-          armUp=unit(add(scale(up,-.72),scale(across,-.68+sway)));
-          armAcross=unit(cross(torsoForward,armUp));
-        }
-        draw(meshLeg,joint(side*.107,.82),across,legUp,unit(cross(across,legUp)));
-        draw(meshArm,joint(side*.238,1.414),armAcross,armUp,unit(cross(armAcross,armUp)));
+        const swing=Math.sin(phase)*side*stride,bend=Math.max(0,Math.cos(phase)*side)*stride*1.5;
+        const thigh=hold(swing*.52,side>0?1.42:.05,kneel),shin=hold(swing*.52-bend*.75,side>0?.02:-1.42,kneel);
+        const joint=add(hip,scale(across,side*.107)),leg=part(suit.thigh,joint,thigh);
+        part(suit.shin,add(joint,scale(leg,.40)),shin);
+        let upper=-swing*.46+kneel*.75,fore=upper+.18+stride*.30+kneel*.45,out=side*.05,foreOut=out;
+        const raise=(a,b,c,d)=>{upper=hold(upper,a,strength);fore=hold(fore,b,strength);out=hold(out,c,strength);foreOut=hold(foreOut,d,strength);};
+        if(action==='guide'){const beat=Math.sin(time*4.6)*.5+.5;raise(1.75,2.0+beat*.95,side*.45,side*(.35-beat*.2));}
+        else if(action==='winch')side>0?raise(2.6,2.95,.30+Math.sin(time*5)*.16,Math.cos(time*5)*.28):raise(.55,1.45,-.10,.10);
+        else if(action==='wave'&&side>0)raise(2.35,2.85,.75,.35+Math.sin(time*7.5)*.65);
+        else if(action==='carry'&&side>0)raise(.35,1.25,.10,-.05);
+        const shoulder=add(body,add(scale(across,side*.262),scale(torso,1.43))),arm=part(suit.upper,shoulder,upper,out);
+        part(suit.fore,add(shoulder,scale(arm,.245)),fore,foreOut);
       }
     }
-    const exitH=job.phase==='exit'?.46*(1-clamp(job.clock/.42,0,1)):job.phase==='board'?.46*clamp(job.clock/.42,0,1):0;
-    const w1Step=job.phase==='secure'?(job.w1Step??0):exitH;
-    const w2Step=job.phase==='secure'?(job.w2Step??0):exitH;
-    const w1Kneel=job.phase==='attach'?Math.sin(Math.min(1,job.clock/.85)*Math.PI):(job.phase==='walk'&&!job.hasHook&&(job.hookClock??0)>0?.65:0);
-    const w2Kneel=((job.phase==='walk'||job.phase==='attach')&&job.ramp>0&&job.ramp<1)||(job.phase==='secure'&&job.ramp>0&&job.ramp<1)?.72:0;
-    drawActor(job.worker, rescue.crew, rescue.leg, rescue.arm, job.walked??0, w1Kneel, w1Step);
-    drawActor(job.worker2, rescue.crew2, rescue.leg, rescue.arm, job.walked2??0, w2Kneel, w2Step);
-    drawActor(job.driverActor, rescue.driver, rescue.driverLeg, rescue.driverArm, job.driverWalked??0, 0, 0, Boolean(job.driverWaving));
+  }
+  // Movement of the truck and its crew comes from how the recorded positions change, so replays show it too.
+  let driveState=null;
+  function truckDrive(job,elapsed){
+    const pose=job.truck;
+    let s=driveState;
+    const dt=s?(elapsed-s.time)/1000:0;
+    if(!s||dt<0||dt>.6||Math.hypot(pose.x-s.x,pose.z-s.z)>4)
+      return driveState={time:elapsed,x:pose.x,z:pose.z,yaw:pose.yaw,speed:0,spin:0,steer:0,dive:0,lean:0,braking:job.phase!=='depart',people:[]};
+    if(dt<.0005)return s;
+    const travel=(pose.x-s.x)*Math.sin(pose.yaw)+(pose.z-s.z)*Math.cos(pose.yaw),turned=wrapAngle(pose.yaw-s.yaw);
+    const speed=travel/dt,change=clamp((speed-s.speed)/dt,-5,5),ease=rate=>1-Math.exp(-rate*dt);
+    s.spin=wrap(s.spin+travel/.43,2*Math.PI);
+    if(Math.abs(travel)>.0015)s.steer=hold(s.steer,clamp(Math.atan(4.2*turned/travel),-.55,.55),ease(5));
+    s.dive=hold(s.dive,clamp(change*.007,-.03,.03),ease(4));
+    s.lean=hold(s.lean,clamp(speed*turned/dt*.012,-.03,.03),ease(4));
+    const slowing=Math.abs(speed)<Math.abs(s.speed)-.12*dt;
+    s.braking=job.phase!=='depart'&&Math.abs(speed)<.05||Math.abs(speed)>.05&&(slowing||s.braking&&Math.abs(speed)<=Math.abs(s.speed)+.05*dt);
+    s.speed=hold(s.speed,speed,ease(12));
+    s.time=elapsed;s.x=pose.x;s.z=pose.z;s.yaw=pose.yaw;s.dt=dt;
+    return s;
+  }
+  function crewPose(drive,index,walked=0,wanted=''){
+    const p=drive.people[index]??={walked,stride:0,kneel:0,phase:0,action:'',strength:0,time:drive.time};
+    const dt=Math.max(0,drive.time-p.time)/1000,ease=rate=>1-Math.exp(-rate*dt);
+    if(dt>0){
+      p.stride=hold(p.stride,clamp((walked-p.walked)/dt/1.5,0,1),ease(9));
+      p.kneel=hold(p.kneel,wanted==='kneel'?1:0,ease(7));
+      const action=wanted==='kneel'?'':wanted;
+      if(action&&(p.strength<.05||!p.action))p.action=action;
+      p.strength=hold(p.strength,action&&action===p.action?1:0,ease(6));
+      p.walked=walked;p.time=drive.time;
+    }
+    p.phase=walked*4.4;
+    return p;
   }
 
   let workshop, garageYaw=.67, garageRadius=7.3, garageModel=-1;
@@ -2076,11 +2301,11 @@ function createTimberlineRenderer(canvas,course){
     gl.depthMask(false);
     draw(workshop.shadow,origin,scale(east,.59),up,scale(north,1.2),.31);
     draw(workshop.shadow,[0,.004,0],scale(east,.48),up,north,.20);
-    if(options.shadow)draw(vehicle.body,[0,-.026,0],east,[0,-.009,0],north,.12);
+    if(options.shadow)for(const net of [vehicle.body,vehicle.frontBumper,vehicle.rearBumper])draw(net,[0,-.026,0],east,[0,-.009,0],north,.12);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.uniform1f(uniforms.CarPass,1);
-    draw(vehicle.body,origin,east,up,north);
+    for(const net of [vehicle.body,vehicle.frontBumper,vehicle.rearBumper])draw(net,origin,east,up,north);
     for(const {pivot,net} of vehicle.wheels)draw(net,[pivot.x,pivot.y,pivot.z],east,up,north);
     gl.uniform1f(uniforms.CarPass,0);
     veil=0;
@@ -2121,7 +2346,7 @@ function createTimberlineRenderer(canvas,course){
     const special=studio&&['free','trackside','low'].includes(studio.view);
     const photo=studio?.mode==='photo'?studio.rig:null;
     if(state==='countdown')prepareModels(player,racers);
-    const vehicle=selectedMesh(player.vehicle,frame.serviceCondition??player.damage);
+    const vehicle=selectedMesh(player.vehicle);
     if(frame.garage) return renderWorkshop(frame,vehicle);
     const [sx,sy,sz]=player.spec?.size??[1,1,1];
     const suspension=(player.spec?.suspension??1)*(1-(player.damage?.suspension??0)*.34);
@@ -2489,10 +2714,10 @@ function createTimberlineRenderer(canvas,course){
       gl.uniform2f(uniforms.Coating,Math.max(pose.car.snowCoat??0,pose.car.dirtCoat??0),pose.car.dirtCoat??0);
       if(pose.car!==player){
         const car=pose.car;
-        if(Math.abs(car.distance-player.distance)>[45,105,240][o.detail]*(.5+.5*budget))draw(lod[car.livery],pose.position,pose.right,pose.row.up,pose.forward);
+        if(Math.abs(car.distance-player.distance)>[45,105,240][o.detail]*(.5+.5*budget)){setWear(car);draw(lod[car.livery],pose.position,pose.right,pose.row.up,pose.forward);setWear(null);}
         else{
           const model=rivalMesh(car.livery);
-          draw(model.body,pose.position,pose.right,pose.row.up,pose.forward);
+          drawShell(model,car,pose.position,pose.right,pose.row.up,pose.forward,elapsed);
           for(const {pivot,net} of model.wheels){
             const i=(pivot.front?0:2)+(pivot.x>0?1:0);
             const steer=pivot.front?(car.steer??0)*.46:0;
@@ -2522,7 +2747,8 @@ function createTimberlineRenderer(canvas,course){
           draw(net,center,axis,add(scale(pose.row.up,wheelC),scale(roll,wheelS)),
             add(scale(roll,wheelC),scale(pose.row.up,-wheelS)));
         }
-        draw(vehicle.body,bodyOrigin,bodyRight,bodyUp,bodyForward);
+        drawShell(vehicle,player,bodyOrigin,bodyRight,bodyUp,bodyForward,elapsed,frame.serviceCondition);
+        setWear(player,frame.serviceCondition);
         const braking=player.brake>.18||player.handbrake>.25;
         if(braking||lampMode>.55){
           gl.uniform1f(uniforms.Display,braking?.92:.40);
@@ -2536,6 +2762,7 @@ function createTimberlineRenderer(canvas,course){
           gl.uniform1f(uniforms.Display,.85);
           draw(vehicle.reverse,bodyOrigin,bodyRight,bodyUp,bodyForward);
         }
+        setWear(null);
         if((frame.flame??0)>.10&&motion&&fx.particles){
           // A short burst of burning fuel from each tailpipe. It glows at night and stays faint by day.
           const size=frame.flame*(.55+.45*Math.random()),strength=nightFlag>.25?1:.55;
@@ -2547,6 +2774,7 @@ function createTimberlineRenderer(canvas,course){
         gl.uniform1f(uniforms.Display,0);
       }
     }
+    if(parts.length)drawParts(elapsed,eye,motion);
     gl.uniform1f(uniforms.CarPass, 0);
     if(frame.ghost&&Math.abs(frame.ghost.distance-player.distance)>3){
       const pose=frame.ghost,row=track(pose.distance);
@@ -2557,7 +2785,7 @@ function createTimberlineRenderer(canvas,course){
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      draw(vehicle.body,position,right,row.up,forward,.36);
+      for(const net of [vehicle.body,vehicle.frontBumper,vehicle.rearBumper])draw(net,position,right,row.up,forward,.36);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }

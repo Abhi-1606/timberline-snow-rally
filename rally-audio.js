@@ -233,6 +233,7 @@ window.createRallyAudio=function(){
   // --- Driving state -----------------------------------------------------------------------------
   let gear=0,cutUntil=0,blipUntil=0,pedal=0,boost=0,popsLeft=0,popAt=0,flame=0,lever=false,crowdNear=false,board=null,clock=0;
   let compression=[0,0,0,0],thumpAt=0,revs=900,limiter=0,truckVoice=null,creakAt=0;
+  let nextBeep=0;
   function resetState(){
     gear=0;cutUntil=blipUntil=popAt=thumpAt=creakAt=0;pedal=boost=popsLeft=flame=limiter=0;
     lever=crowdNear=false;board=null;compression=[0,0,0,0];
@@ -411,6 +412,8 @@ window.createRallyAudio=function(){
       if(!busy&&!car.recovery){truckVoice.stop();truckVoice=null;}
       else{truckVoice.set(clamp(760+(moving?(car.truckSpeed??0)*135:0)+(car.recovery==='winch'?420:0),700,2100),1,.18);ease(truckVoice.out.gain,.34*duck,.2);}
     }
+    // The usual reversing warning, about once a second.
+    if(car.truckReversing&&context.currentTime>=nextBeep){nextBeep=context.currentTime+.95;tone(1180,.42,.05*duck,0,'square');}
     hold('winch',buses.effects,car.recovery==='winch'?.24*duck:0,.92,.14);
   }
 

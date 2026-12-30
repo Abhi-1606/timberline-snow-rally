@@ -9,6 +9,8 @@
 - **Contacts.** Cars slow down and slide clear of the tow truck instead of stopping dead, and rubbing against another car no longer speeds you up. Engine power returns over half a second after a hit.
 - **Planted cars.** The body moves less over bumps. Cars leave the ground only on real crests.
 - **Fair damage.** Health drops only for cars, fences, trees, rocks, buildings and bridges: nothing below 10 km/h, 5 at 30, 12 at 60 and at most 20 from 120 km/h. Snowbanks and landings cost no health.
+- **Visible damage.** Bonnets fold, noses, boots and doors crush in, paint scrapes to metal, glass cracks and then shatters, lamps go out, and bumpers hang and fall off. A damaged engine steams first and smokes later. Rivals show it too, and so do replays and photos.
+- **Tow truck.** The truck follows a smooth curve at a gentle speed, with steering and turning wheels, springs, beacon, brake and reversing lights and a reversing beep. The crew walk, kneel at the hook, step back and guide the winch. The driver guides the truck in and waves it off.
 - **Solid fences.** All four corners of the car are checked along its whole path, so no car goes through a fence at any speed.
 - **Quieter screen.** Contact and impact messages are gone. Sound, shake and vibration remain.
 - **Three racing views.** Chase, Hood and Cockpit. Saved views that no longer exist become Chase. The hood camera sits higher and further forward.
