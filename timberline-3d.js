@@ -25,7 +25,9 @@ window.createTimberline3D = function(canvas,course){
     heading:distance=>engine?.heading(distance)??course.heading(distance),
     mapPosition:distance=>engine?.mapPosition(distance)??course.mapPoint(course.center(distance)),
     playerScreen:()=>engine?.playerScreen()??null,
-    viewState:()=>engine?.viewState()??{mode:'chase',veil:0}
+    viewState:()=>engine?.viewState()??{mode:'chase',veil:0},
+    eyeState:()=>engine?.eyeState()??null,
+    solidNear:point=>engine?.solidNear(point)??[]
   };
 };
 
@@ -197,7 +199,7 @@ function createTimberlineRenderer(canvas,course){
         vec3 light=albedo*(uAmbient*.95+uBounce*.35+uSunColor*(smoke?.35:cloud?.30+.46*smoothstep(.34,-.30,q.y+(puff-.5)*.6):.55));
         if(uFxSSS>.5&&!smoke)light+=uSunColor*pow(max(0.0,dot(-V,uSun)),5.0)*.85;
         float glow;light+=albedo*headlights(-uBeam,glow)*.35;
-        finish(light,0.0,uOpacity*shape*vColor.b,V);return;
+        finish(light,0.0,uOpacity*shape*vColor.b*(cloud?smoothstep(.8,4.2,vDepth):1.0),V);return;
       }
       vec3 face=vec3(0.0,1.0,0.0);
       ${derivatives?'face=normalize(cross(dFdx(vWorld),dFdy(vWorld)));if(dot(face,V)<0.0)face=-face;':''}
@@ -1262,6 +1264,59 @@ function createTimberlineRenderer(canvas,course){
     return mesh(out);
   })();
   let wheelAngle = 0, headYaw = 0, headPitch = 0;
+  // Chase camera. It is fixed to the car along the road, so speed never pulls it away. Only its swing,
+  // the ride over bumps and the distance to obstacles are eased.
+  let chaseLive=false,chaseHeading=0,chaseRide=0,chaseReach=1,chaseLift=0,chaseTurn=0,chaseBack=0;
+  function followCar({position,forward,slip,back,height,aim,dt,snap,distance,lane}){
+    const heading=Math.atan2(forward[0],forward[2]);
+    // Follow the direction of travel rather than the nose: the lag swings the view to the outside of a corner
+    // and shows the car's angle in a slide.
+    const travel=heading+clamp(slip,-.6,.6)*.62;
+    if(snap){chaseHeading=travel;chaseRide=position[1];chaseReach=1;chaseLift=0;chaseTurn=0;chaseBack=back;}
+    // A crash changes the speed at once; the distance follows gently.
+    back=chaseBack=hold(chaseBack,back,1-Math.exp(-4*dt));
+    const turnTo=wrapAngle(travel-chaseHeading);
+    chaseHeading=wrapAngle(chaseHeading+turnTo*(1-Math.exp(-5.2*dt)));
+    const off=clamp(wrapAngle(chaseHeading-heading),-.42,.42);
+    chaseHeading=heading+off;
+    chaseRide=clamp(hold(chaseRide,position[1],1-Math.exp(-11*dt)),position[1]-.22,position[1]+.22);
+    const direction=[Math.sin(chaseHeading),0,Math.cos(chaseHeading)];
+    const pivot=[position[0],chaseRide+1.25,position[2]];
+    const place=reach=>[position[0]-direction[0]*back*reach,chaseRide+height+(1-reach)*.55,position[2]-direction[2]*back*reach];
+    // Anything solid between the car and the camera pulls the camera in. The wide sweep starts early; the narrow one is final.
+    const full=place(1),middle=place(.5);
+    const solid=[...new Set([...landscape.nearby(full[0],full[2]),...landscape.nearby(middle[0],middle[2])])];
+    const reachOf=padding=>{
+      const hit=window.timberlinePhysics.sweepObstacle([pivot[0],pivot[2]],[full[0],full[2]],solid,padding);
+      return hit?clamp(hit.t-.03,.24,1):1;
+    };
+    let goal=reachOf(.95);
+    // The fence line is a wall for the camera too.
+    const spot=locate(full,distance-back*unitsPerMeter),edge=boundary(spot.distance)-.55,own=lane*5;
+    if(Math.abs(spot.lateral)>edge&&Math.abs(spot.lateral)>Math.abs(own))
+      goal=Math.min(goal,clamp((edge-Math.abs(own))/Math.max(.1,Math.abs(spot.lateral)-Math.abs(own)),.35,1));
+    chaseReach=snap?goal:hold(chaseReach,goal,1-Math.exp(-(goal<chaseReach?8:2.6)*dt));
+    chaseReach=Math.min(chaseReach,reachOf(.42));
+    const eye=place(chaseReach);
+    // Snowbanks and rises: stay above the ground at the camera and along the line to the car.
+    const lengthwise=-back*unitsPerMeter*chaseReach;
+    let lift=Math.max(0,snowHeight(eye,distance+lengthwise)+.75-eye[1]);
+    for(const t of [.35,.65]){
+      const p=blend(eye,pivot,t);
+      lift=Math.max(lift,(snowHeight(p,distance+lengthwise*(1-t))+.30-p[1])/(1-t));
+    }
+    chaseLift=snap?lift:hold(chaseLift,lift,1-Math.exp(-(lift>chaseLift?14:3)*dt));
+    eye[1]+=Math.max(chaseLift,snowHeight(eye,distance+lengthwise)+.45-eye[1]);
+    // Look down the road, leaning a little towards where it goes next.
+    const ahead=8+back*.1,next=track(distance+ahead*2.1*unitsPerMeter),row=track(distance);
+    const bend=clamp(wrapAngle(Math.atan2(next.point[0]-row.point[0],next.point[2]-row.point[2])-trackHeading(row)),-.5,.5);
+    chaseTurn=snap?bend:hold(chaseTurn,bend,1-Math.exp(-4*dt));
+    const gaze=heading*1+off*.55+chaseTurn*.30+headYaw/.92*.1745*(1+back/ahead);
+    const rise=clamp((track(distance+ahead*unitsPerMeter).point[1]-position[1]),-1.6,1.6);
+    const focus=[position[0]+Math.sin(gaze)*ahead,chaseRide+aim+rise*.6,position[2]+Math.cos(gaze)*ahead];
+    focus[1]+=Math.tan(headPitch/.45*.087)*(ahead+back);
+    return {eye,focus,reach:chaseReach};
+  }
   let interiorPlayer,observedGear=0,selectorOffset=[0,0],gearReach=0,leverAngle=0,brakeReach=0;
   let playerScreen = null;
   const chaseView = mode => mode === 'chase' || mode === 'close';
@@ -2009,15 +2064,11 @@ function createTimberlineRenderer(canvas,course){
     headYaw = hold(headYaw, clamp(camera.x,-1,1) * .92, easing);
     headPitch = hold(headPitch, clamp(camera.y,-1,1) * .45, easing);
     wheelAngle = hold(wheelAngle, player.crashed ? 0 : -steering * 1.12, easing);
-    const viewBack = Math.max(1,1.08*height/width)*(mode === 'close' ? 6.6+speed*0.55 : 8.4+speed*0.85) + (fx.motionBlur ? speed*speed*(mode==='close'?0.20:0.35) : 0);
-    // Orbit chase camera smoothly around the car with mouse/touch look in every camera mode.
-    const orbitYaw = chaseView(mode) ? headYaw * 1.42 : 0;
+    // Chase distance in metres from the middle of the car: Near, Normal or Far. Tall screens step back so the car still fits.
+    const chaseSetting=mode==='close'?0:o.chaseDistance??1,portrait=Math.max(1,.95*height/width);
+    const viewBack=(5.3+(sz-1)*2.2+speed+[-1,0,2][chaseSetting])*portrait;
     const hFwd = horizontal(carForward), hRight = unit(cross(up, hFwd));
-    const chaseDir = add(scale(hFwd, Math.cos(orbitYaw)), scale(hRight, Math.sin(orbitYaw)));
-    const baseHeight = mode === 'close' ? 2.65 : 3.35;
-    const minHeight = mode === 'close' ? 2.05 : 2.55;
-    const chaseOffset = add(add(scale(chaseDir,-viewBack-push*.26),scale(carRight,slide*.55-corner*.20)),
-      [0,Math.max(minHeight, baseHeight - headPitch * 1.25)+vibration,0]);
+    const viewHeight=(1.80+.30*sy+[-.08,0,.38][chaseSetting])*(1+(portrait-1)*.30);
     const truckPose=watchRecovery?recovery.truck:null;
     const departingNow=watchRecovery&&recovery.phase==='depart'&&recovery.initial;
     const anchorRow=departingNow?track(recovery.initialDistance??player.distance):playerRow;
@@ -2034,13 +2085,17 @@ function createTimberlineRenderer(canvas,course){
     const crossTruck=unit(cross(up,truckLine));
     const viewSide=dot(crossTruck,anchorRow.right)*sideStep<0?-1:1;
     const rescueEye=add(add(focusPoint,scale(crossTruck,viewSide*14)),add(scale(truckLine,-3.6),[0,8.5,0]));
+    const following=chaseView(mode)&&!special&&!menu&&!watchRecovery&&!(frame.intro>0&&motion);
+    const chase=following?followCar({position:playerPosition,forward:hFwd,slip:player.crashed?0:player.slip??0,back:viewBack,height:viewHeight,aim:chaseSetting?.95:-.20,dt,
+      snap:cut||!motion||!chaseLive,distance:player.distance,lane:player.x}):null;
+    chaseLive=following;
     const orbit=.68+(motion?.085*Math.sin(now*.00026):0);
     const radius=6.45*Math.max(1,1.69*height/width);
-    let target = frame.intro>0&&motion?local(5*frame.intro,4.4+3.7*frame.intro,-10-7*frame.intro):menu ? local(radius*Math.sin(orbit),1.93,radius*Math.cos(orbit)) : mode === 'hood' ? local(0,1.295,1.01-push*.055)
+    let target = frame.intro>0&&motion?local(5*frame.intro,viewHeight+6*frame.intro,-viewBack-11.5*frame.intro):menu ? local(radius*Math.sin(orbit),1.93,radius*Math.cos(orbit)) : mode === 'hood' ? local(0,1.295,1.01-push*.055)
       : mode === 'cockpit' ? local(-.39 + headYaw*.055,1.335+headPitch*.030,-.495)
       : mode === 'passenger' ? local(.424,1.38,-.66)
       : watchRecovery ? rescueEye
-      : add(playerPosition,chaseOffset);
+      : following ? chase.eye : add(playerPosition,add(scale(hFwd,-viewBack),[0,viewHeight,0]));
     let cinemaFocus;
     if(special){
       const anchor=studio.view==='trackside'?track(studio.anchor):playerRow;
@@ -2062,8 +2117,8 @@ function createTimberlineRenderer(canvas,course){
         landscape.nearby(target[0],target[2],2),.55);
       if(hit){const clearance=hit.type==='tree'?10:5.6;target[1]=Math.max(target[1],low+clearance);}
     }
-    eye = menu || !chaseView(mode) || cut || !motion ? target : blend(eye,target,1-Math.exp(-9*dt));
-    if (chaseView(mode)&&!special) {
+    eye = menu || following || !chaseView(mode) || cut || !motion ? target : blend(eye,target,1-Math.exp(-9*dt));
+    if (chaseView(mode)&&!special&&!following) {
       const offset = subtract(eye,target);
       const lag = Math.hypot(...offset);
       if (!menu && lag > 3.0) eye = add(target,scale(offset,3.0/lag));
@@ -2082,10 +2137,9 @@ function createTimberlineRenderer(canvas,course){
     previousDistance = player.distance;
     previousPlayer = player;
     previousReset = player.recoveryStamp ?? 0;
-    const focus = cinemaFocus??(frame.intro>0&&motion?local(0,1.3,11*frame.intro):menu ? local(0,.89,0) : watchRecovery
+    const focus = cinemaFocus??(frame.intro>0&&motion?local(0,.95,8+3*frame.intro):menu ? local(0,.89,0) : watchRecovery
       ? focusPoint
-      : add(add(playerPosition,scale(chaseDir,mode === 'close' ? 4.8 : 6.1)),
-        [0,mode === 'close' ? 1.14 : 1.27,0]));
+      : chase?.focus??add(playerPosition,add(scale(hFwd,8),[0,.95,0])));
     const lookYaw = clamp(headYaw * (mode === 'hood' ? .76 : 1) + (mode === 'passenger' ? -.39 : 0),
       interior?-.94:-1.42,interior?.94:1.42);
     const lookPitch = clamp((mode === 'hood' ? headPitch * .38 : headPitch) - (mode === 'passenger' ? .15 : .115),
@@ -2093,10 +2147,10 @@ function createTimberlineRenderer(canvas,course){
     const forwardLook = add(scale(bodyForward,Math.cos(lookYaw)),scale(bodyRight,Math.sin(lookYaw)));
     const aim = interior || mode === 'hood' ? unit(add(scale(forwardLook,Math.cos(lookPitch)),scale(bodyUp,Math.sin(lookPitch))))
       : unit(subtract(focus, eye));
-    viewAim = !viewAim || cut || !motion || !chaseView(mode) ? aim : unit(blend(viewAim,aim,1-Math.exp(-13*dt)));
+    viewAim = !viewAim || cut || !motion || !chaseView(mode) || following ? aim : unit(blend(viewAim,aim,1-Math.exp(-13*dt)));
     const viewForward = viewAim;
     const shakeRoll = jolt * Math.sin(elapsed * 0.13) * 0.055;
-    const roll=clamp(corner*.021-slide*.047+shakeRoll,-.11,.11);
+    const roll=clamp(corner*(following?.012:.021)-slide*(following?.022:.047)+shakeRoll,-.11,.11);
     let viewRight=unit(cross(add(chaseView(mode)?up:bodyUp,scale(carRight,roll)),viewForward));
     let viewUp=unit(cross(viewForward,viewRight));
     if(photo?.roll){
@@ -2108,8 +2162,8 @@ function createTimberlineRenderer(canvas,course){
       eye = add(eye, add(scale(viewRight, Math.sin(elapsed * 0.11) * jolt * (interior?.019:.24)),
         scale(viewUp, Math.cos(elapsed * 0.14) * jolt * (interior?.015:.18))));
     }
-    const fov = photo?.fov??(studio?.view==='trackside'?41:studio?.view==='low'?62:menu ? 43 : {cockpit:72,passenger:70,hood:61,close:55,chase:53}[mode]);
-    const fovTarget = fov + (motion && !menu && !player.crashed ? speed*speed*(chaseView(mode) ? (4.0) : 3.5) : 0);
+    const fov = photo?.fov??(studio?.view==='trackside'?41:studio?.view==='low'?62:menu ? 43 : {cockpit:72,passenger:70,hood:61,close:57,chase:57}[mode]);
+    const fovTarget = fov + (motion && !menu && !player.crashed ? speed*speed*(chaseView(mode) ? 5.5 : 3.5) : 0);
     cameraFov = cut || !motion ? fovTarget : hold(cameraFov,fovTarget,1-Math.exp(-6*dt));
     const zoom = 1 / Math.tan(cameraFov * Math.PI / 360);
     const toPlayer = subtract(playerPosition, eye);
@@ -2493,6 +2547,9 @@ function createTimberlineRenderer(canvas,course){
     heading:distance=>trackHeading(track(distance)),
     mapPosition:distance=>course.mapPoint(center(distance)),
     playerScreen:()=>playerScreen,
-    viewState:()=>({mode:activeMode,veil})
+    viewState:()=>({mode:activeMode,veil}),
+    // Where the eye is and what it sees, for the camera tests.
+    eyeState:()=>eye&&viewAim?{eye:[...eye],aim:[...viewAim],fov:cameraFov,ground:snowHeight(eye,previousDistance),reach:chaseReach}:null,
+    solidNear:point=>landscape.nearby(point[0],point[2])
   };
 };

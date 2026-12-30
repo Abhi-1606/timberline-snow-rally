@@ -103,7 +103,7 @@
   const effectKeys=['noise','normals','roughness','ao','hdri','shadows','reflection','sss','particles','volumetric','motionBlur','grade'];
   const effectName=id=>'fx_'+id;
   const effectDefaults=Object.fromEntries(effectKeys.map(id=>[effectName(id),true]));
-  const defaults={...effectDefaults,shadowMap:1,blurStrength:65,handling:1,master:85,engine:85,sfx:90,wind:70,rivals:75,interior:85,mute:false,shake:true,fps:false,
+  const defaults={...effectDefaults,shadowMap:1,blurStrength:65,handling:1,master:85,engine:85,sfx:90,wind:70,rivals:75,interior:85,chaseDistance:1,mute:false,shake:true,fps:false,
     steer:100,look:100,hud:100,damage:2,wipers:1,fastTow:false,units:'KM/H',res:100,shadow:2,snow:2,world:2,detail:2,
     padDead:15,padSteer:100,vibration:true,touchMode:0,touchWheel:false,touchSize:100,touchOpacity:85,touchSensitivity:100,
     highContrast:false,colorSafe:false,reduced:false,shakeStrength:100,textSize:100,visualWarnings:true,adaptive:true,
@@ -125,7 +125,7 @@
   const {read,save}=storage;
   let padBindings=inputRules.validate(read('pad',null));
   let academyProgress=academyRules.progress(read('academy',null)), academyRun=null, academyComplete=false;
-  const limits={shadowMap:[0,2],blurStrength:[0,100],handling:[0,2],hud:[75,125],steer:[50,150],look:[50,150],padDead:[0,45],padSteer:[50,150],touchMode:[0,2],
+  const limits={chaseDistance:[0,2],shadowMap:[0,2],blurStrength:[0,100],handling:[0,2],hud:[75,125],steer:[50,150],look:[50,150],padDead:[0,45],padSteer:[50,150],touchMode:[0,2],
     touchSize:[70,145],touchOpacity:[35,100],touchSensitivity:[50,150],textSize:[85,135],damage:[0,3],wipers:[0,2],ambience:[0,100],notesVolume:[0,100],notesTiming:[0,2],notesDetail:[0,1],notesVoiceId:[0,100]};
   const options={...defaults},stored=read('options',{});
   for(const [k,v] of Object.entries(defaults)){
@@ -580,7 +580,7 @@
       Gameplay:()=>select('Damage','damage',damageModel.modes,options.damage)+
         select('Windshield wipers','wipers',['Off','Automatic','Manual'],options.wipers)+toggle('Condensed tow camera','fastTow')+
         button('assists-screen','Driving assists','small')+select('Handling preset','handling',['Arcade','Balanced','Simulation'],options.handling)+range('Steering sensitivity','steer',50,150)+select('Camera preference','view',supportedViews().map(k=>viewNames[k]),Math.max(0,supportedViews().indexOf(camera.mode)))+
-        (scene3D?range('Look sensitivity','look',50,150):'')+range('HUD scale','hud',75,125)+select('Speed unit','units',['KM/H','MPH'],Number(options.units==='MPH')),
+        (scene3D?select('Chase camera distance','chaseDistance',['Near','Normal','Far'],options.chaseDistance)+range('Look sensitivity','look',50,150):'')+range('HUD scale','hud',75,125)+select('Speed unit','units',['KM/H','MPH'],Number(options.units==='MPH')),
       Controls:()=>'<h3>Keyboard</h3>'+controls(true)+button('reset','Reset keyboard','small')+
         '<h3>Controller</h3><p>Press a button on a compatible controller to wake it. Bindings swap when an assigned button is chosen.</p>'+
         range('Left-stick dead zone','padDead',0,45)+range('Controller steering','padSteer',50,150)+toggle('Vibration','vibration')+
@@ -3158,6 +3158,14 @@
       return [{id:car.id,vehicle:car.driver.vehicle,distance,x:x*c-z*s,ahead:x*s+z*c>0,closing:car.closing,rpm:revs,throttle:car.throttle}];
     });
   }
+  // The chase view only leans while the mouse or finger moves, then eases back to the road.
+  let lookMovedAt=-Infinity;
+  function settleLook(dt){
+    if(camera.mode!=='chase'&&camera.mode!=='close'||touchLook||performance.now()-lookMovedAt<300)return;
+    const keep=Math.exp(-dt/.16);
+    camera.x=Math.abs(camera.x)<.004?0:camera.x*keep;
+    camera.y=Math.abs(camera.y)<.004?0:camera.y*keep;
+  }
 
   function loop(now) {
     const period=last?now-last:0;
@@ -3189,6 +3197,7 @@
     lastMenuFrame=now;
     const steering = player.steer;
     const stagedPedal=state==='countdown'?gridPedal(dt):null;
+    settleLook(dt);
     audio.update({
       dt,vehicle:player.vehicle.index,staged:state==='countdown',wheels:player.wheels,rivals:rivalSounds(dt),
       speed:Math.abs(player.speed),rpm:stagedPedal===null?physics.rpm(player):900+6100*stagedPedal,throttle:stagedPedal??player.throttle,brake:player.brake,steering,
@@ -3389,7 +3398,14 @@
   const clampLook = value => Math.max(-1, Math.min(1, value));
   window.addEventListener('pointermove', e => {
     if (e.target.closest?.('button,#fx-panel') || (state !== 'racing' && state !== 'countdown')) return;
-    if (e.pointerType === 'mouse') {
+    const chasing=(camera.mode==='chase'||camera.mode==='close')&&!insideCar();
+    if (e.pointerType === 'mouse' && chasing) {
+      const dx=e.movementX||0,dy=e.movementY||0;
+      if(Math.abs(dx)+Math.abs(dy)<2)return;
+      lookMovedAt=performance.now();
+      camera.x=clampLook(camera.x+dx*.00004*options.look);
+      camera.y=clampLook(camera.y-dy*.00004*options.look);
+    } else if (e.pointerType === 'mouse') {
       camera.x = clampLook((e.clientX / Math.max(1,W) - .5) * .020*options.look);
       camera.y = clampLook((.5 - e.clientY / Math.max(1,H)) * .018*options.look);
     } else if (touchLook?.id === e.pointerId) {

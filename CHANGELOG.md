@@ -1,5 +1,16 @@
 # Timberline — Snow Rally
 
+## Build 20 — in progress
+
+- **Engine sound.** Each car has its own engine, built from cylinder pulses, exhaust pipe and silencer, at six engine speeds on and off the throttle. The revs react to wheelspin, gear changes, the rev limiter and the pedal on the start grid.
+- **Turbo and exhaust.** Cars spool, blow off and crackle when you lift. Pops light small flames at the exhaust.
+- **Road and cabin.** Each wheel plays its own surface. Stones, suspension, brakes, squeal, handbrake, wind and impacts have their own sounds. Hood and exterior views sound open; the cockpit is muffled, with gearbox whine and rattles.
+- **Rivals.** The four nearest rivals are heard with direction, distance and Doppler shift.
+- **Audio settings.** New sliders for rival engines and interior sound. Earlier settings are kept.
+- **Chase camera.** The camera sits about 5.5 m behind the car and no longer drifts back at speed. It swings gently in corners and slides, and moves in smoothly near trees, rocks, fences and snowbanks. Replays use the same view.
+- **Chase settings.** "Chase camera distance" offers Near, Normal and Far. Moving the mouse turns the Chase view by up to 10 degrees, then it returns by itself.
+- **Race position.** Ranks and gates now stay correct when cars pass a checkpoint together.
+
 ## Build 19 — Winter realism
 
 - **Forests.** Eight pine species and shapes with trunks, branches, needles and branch snow replace the cone trees. Instancing, three detail levels and rendered distant impostors keep them affordable.
