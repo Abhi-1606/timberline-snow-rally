@@ -103,7 +103,7 @@
   const effectKeys=['noise','normals','roughness','ao','hdri','shadows','reflection','sss','particles','volumetric','motionBlur','grade'];
   const effectName=id=>'fx_'+id;
   const effectDefaults=Object.fromEntries(effectKeys.map(id=>[effectName(id),true]));
-  const defaults={...effectDefaults,shadowMap:1,blurStrength:65,handling:1,master:85,engine:85,sfx:90,wind:70,mute:false,shake:true,fps:false,
+  const defaults={...effectDefaults,shadowMap:1,blurStrength:65,handling:1,master:85,engine:85,sfx:90,wind:70,rivals:75,interior:85,mute:false,shake:true,fps:false,
     steer:100,look:100,hud:100,damage:2,wipers:1,fastTow:false,units:'KM/H',res:100,shadow:2,snow:2,world:2,detail:2,
     padDead:15,padSteer:100,vibration:true,touchMode:0,touchWheel:false,touchSize:100,touchOpacity:85,touchSensitivity:100,
     highContrast:false,colorSafe:false,reduced:false,shakeStrength:100,textSize:100,visualWarnings:true,adaptive:true,
@@ -576,7 +576,7 @@
           range('Motion blur strength','blurStrength')+window.WORDS.map(item=>toggle(item.name,effectName(item.id))).join(''):
           '<p>Simplified Canvas renderer active. WebGL graphics controls require an available WebGL context.</p>')+
         toggle('Camera shake','shake')+toggle('FPS counter','fps')+fullscreenButton(),
-      Audio:()=>range('Master volume','master')+range('Engine','engine')+range('Sound effects','sfx')+range('Wind','wind')+range('Trackside ambience','ambience')+toggle('Mute','mute'),
+      Audio:()=>range('Master volume','master')+range('Engine','engine')+range('Rival engines','rivals')+range('Interior sound','interior')+range('Sound effects','sfx')+range('Wind','wind')+range('Trackside ambience','ambience')+toggle('Mute','mute'),
       Gameplay:()=>select('Damage','damage',damageModel.modes,options.damage)+
         select('Windshield wipers','wipers',['Off','Automatic','Manual'],options.wipers)+toggle('Condensed tow camera','fastTow')+
         button('assists-screen','Driving assists','small')+select('Handling preset','handling',['Arcade','Balanced','Simulation'],options.handling)+range('Steering sensitivity','steer',50,150)+select('Camera preference','view',supportedViews().map(k=>viewNames[k]),Math.max(0,supportedViews().indexOf(camera.mode)))+
@@ -1146,7 +1146,7 @@
   ui.start.onclick=async e=>{
     const id=e.target.closest('button')?.dataset.go;
     if(!id)return;
-    audio.unlock();audio.beep(false,true);
+    audio.unlock(player?.vehicle?.index??0);audio.beep(false,true);
     if(id==='save-data'){pendingImport=null;tab='Save Data';return show('settings','tab-Save Data');}
     if(id==='export-save')return downloadSave();
     if(id==='apply-import')return importSave();
@@ -1460,7 +1460,7 @@
 
   function toggleMute() {
     options.mute=!options.mute;apply();
-    if (!muted) audio.unlock();
+    if (!muted) audio.unlock(player?.vehicle?.index??0);
   }
 
   function resetRace() {
@@ -1543,7 +1543,7 @@
 
   function startRace() {
     if(recorder&&elapsed>1000&&!player.finished)saveAbandonment();
-    audio.unlock();
+    audio.unlock(player?.vehicle?.index??0);
     if(mode==='career'){
       if(state==='paused'){storeCareerCondition();if(player.health<=0)return show('pause');}
       careerAttempt=++career.attempt;careerDrift=0;careerRecoveries=0;careerRouteFault=false;saveCareer();
@@ -1555,6 +1555,7 @@
     syncCameraControls();
     enterTrack();
     beginRecording();
+    if(state==='countdown')audio.event('start');
   }
 
   function setPaused(paused) {
@@ -3133,6 +3134,31 @@
     renderScale=next;resolutionAt=now;resize();
   }
 
+  // On the grid the engine answers the pedal. Left alone, the driver blips it and holds the revs for the start.
+  let stagedRev=0;
+  function gridPedal(dt){
+    const held=keys.gas?1:padInput.gas??0;
+    const blip=countdown<.85?.62:[2.15,1.55].some(t=>countdown<t&&countdown>t-.24)?.8:0;
+    const target=Math.max(held,blip);
+    stagedRev+=(target-stagedRev)*(1-Math.exp(-dt*(target>stagedRev?9:6)));
+    return stagedRev;
+  }
+  // Where each rival is relative to the driver, and how fast the gap closes, for panning and Doppler.
+  function rivalSounds(dt){
+    if(state!=='racing')return [];
+    const own=player.yaw*Math.PI/180,c=Math.cos(own),s=Math.sin(own);
+    return racers.flatMap(car=>{
+      const z=courseGap(car.distance,player.distance)/course.ratio,x=(car.lane-player.x)*5;
+      const distance=Math.hypot(x,z),before=car.soundGap??distance;
+      car.soundGap=distance;
+      if(distance>160||!liveCar(car)||car.finished){car.closing=0;return [];}
+      const closing=Math.abs(distance-before)>8||dt<=0?0:(before-distance)/dt;
+      car.closing=(car.closing??0)+(closing-(car.closing??0))*Math.min(1,dt*9);
+      const revs=Math.max(physics.rpm(car),car.speed<42&&car.throttle>.3?3600:900);
+      return [{id:car.id,vehicle:car.driver.vehicle,distance,x:x*c-z*s,ahead:x*s+z*c>0,closing:car.closing,rpm:revs,throttle:car.throttle}];
+    });
+  }
+
   function loop(now) {
     const period=last?now-last:0;
     const dt = Math.max(0,Math.min(.10,period/1000));
@@ -3162,12 +3188,14 @@
     if(menuPreview&&now-lastMenuFrame<(reducedMotion()?220:82)){requestAnimationFrame(loop);return;}
     lastMenuFrame=now;
     const steering = player.steer;
+    const stagedPedal=state==='countdown'?gridPedal(dt):null;
     audio.update({
-      speed:Math.abs(player.speed),rpm:state==='countdown'?1800+countdown*450:physics.rpm(player), throttle:state==='countdown'?.36:player.throttle, brake:player.brake, steering,
+      dt,vehicle:player.vehicle.index,staged:state==='countdown',wheels:player.wheels,rivals:rivalSounds(dt),
+      speed:Math.abs(player.speed),rpm:stagedPedal===null?physics.rpm(player):900+6100*stagedPedal,throttle:stagedPedal??player.throttle,brake:player.brake,steering,
       gear:player.gear, slip:player.slip, handbrake:player.handbrake,
       damage:player.damage?.engine??0,recovery:state==='racing'?recovery?.phase:undefined,coDriver:voice.busy(),truckSpeed:recovery?.speed??0,surface:player.surface,offRoad:player.surface==='offroad'||player.surface==='loose', windSpeed:weatherNow.wind, snowfall:weatherNow.snow, roadMeters:player.distance/course.ratio,
       crowd:state==='racing'&&scene3D?.crowdNear(player), interior:insideCar(),
-      active: (state === 'racing' || state === 'countdown') && liveCar(player)
+      active: (state === 'racing' || state === 'countdown'&&countdown<2.5) && liveCar(player)
     });
     if(!options.fps){frames=0;fpsAt=now;}
     else if(++frames && now-fpsAt>=650){
@@ -3178,7 +3206,7 @@
     const showcase=state==='finished'&&!player.retired&&!player.crashed&&!recovery;
     const active = scene3D?.render({
       options,now,renderScale,day:trackData.daylight[dayMode],conditions:weatherNow,intro,showcase,shake,ghost:ghostPose(),guidance,garage:screen.startsWith("garage")||screen==='service'?orbit:null,serviceCondition:screen==='service'?activeServiceBook().cars[garageSave.selected].condition:null,
-      player,racers,recovery,roadState,testActive,testSurface,state:showcase?'menu':state,motion:!reducedMotion(),width:W,height:H,
+      player,racers,recovery,roadState,testActive,testSurface,flame:audio.flame,state:showcase?'menu':state,motion:!reducedMotion(),width:W,height:H,
       calling:elapsed<callingUntil,dt:state === 'paused' ? 0 : dt, elapsed, camera, steering
     }) ?? false;
     const fallbackMode = state !== 'menu' && (!player.crashed || camera.recoveryView) && canvasViews.includes(camera.mode)

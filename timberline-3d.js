@@ -1250,6 +1250,17 @@ function createTimberlineRenderer(canvas,course){
   let previousReset = 0;
   let activeMode = 'chase', veil = 0, cameraFov = 53;
   let viewAim = null;
+  const flameMesh=(()=>{
+    const out=[],hot=rgb('#ffe9b0'),orange=rgb('#ff8a2a'),blue=rgb('#5a86ff');
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3,b=a+Math.PI/3;
+      const ring=(r,z,t)=>[Math.cos(t)*r,Math.sin(t)*r,z];
+      triangle(out,ring(.045,0,a),ring(.045,0,b),ring(.075,-.16,a),blue);
+      triangle(out,ring(.045,0,b),ring(.075,-.16,b),ring(.075,-.16,a),hot);
+      triangle(out,ring(.075,-.16,a),ring(.075,-.16,b),[0,0,-.62],orange);
+    }
+    return mesh(out);
+  })();
   let wheelAngle = 0, headYaw = 0, headPitch = 0;
   let interiorPlayer,observedGear=0,selectorOffset=[0,0],gearReach=0,leverAngle=0,brakeReach=0;
   let playerScreen = null;
@@ -2356,6 +2367,14 @@ function createTimberlineRenderer(canvas,course){
         if(player.gear<0){
           gl.uniform1f(uniforms.Display,.85);
           draw(vehicle.reverse,bodyOrigin,bodyRight,bodyUp,bodyForward);
+        }
+        if((frame.flame??0)>.10&&motion&&fx.particles){
+          // A short burst of burning fuel from each tailpipe. It glows at night and stays faint by day.
+          const size=frame.flame*(.55+.45*Math.random()),strength=nightFlag>.25?1:.55;
+          gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
+          gl.uniform1f(uniforms.Display,1);
+          for(const side of [-1,1])draw(flameMesh,local(.46*side,.30,-2.02),scale(bodyRight,.7+size*.5),scale(bodyUp,.7+size*.5),scale(bodyForward,.35+size),strength*Math.min(1,.35+size));
+          gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);gl.disable(gl.BLEND);
         }
         gl.uniform1f(uniforms.Display,0);
       }

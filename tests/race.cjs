@@ -76,6 +76,8 @@ try {
  assert.equal(r.nextGate,9);assert(r.rank>=1&&r.rank<=r.field);
  await page.screenshot({path:shot('results.jpg')});
  await click('race');await key('Escape');await click('settings');
+ // A busy computer lowers the resolution by itself; this check is about the quality setting alone.
+ await page.evaluate(()=>{qa.info.options.adaptive=false;});
  await choose('quality',0);await wait();assert.equal(await page.evaluate(()=>document.querySelector('#game-3d').width),768);
  await click('fullscreen');await wait();assert(await page.evaluate(()=>!!document.fullscreenElement));await click('fullscreen');await wait();assert(!await page.evaluate(()=>!!document.fullscreenElement));
  await click('tab-Audio');

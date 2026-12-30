@@ -47,15 +47,15 @@ Controller bindings, touch controls and key remapping are in Settings.
 
 ## Tests
 
-The game has no dependencies. The regression tests use Playwright:
+The game itself has no dependencies. The regression tests use Playwright:
 
 ```sh
-npm install --no-save playwright
+npm install
 npx playwright install chromium
-node tests/physics.cjs
+npm test
 ```
 
-Run every test from the project folder. Some of them save screenshots to `/private/tmp`, which exists on macOS.
+`npm test -- audio chase` runs only the named suites. Screenshots go to your system's temporary folder.
 
 ## Status
 
