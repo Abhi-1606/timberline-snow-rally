@@ -39,7 +39,11 @@ const fs=require('node:fs');
         info(){return {state,gear:player.gear,handbrake:player.handbrake,phase:recovery?.phase,travel:recovery?.travel,
           retire:player.retired,blocked:player.recoveryBlocked,end:recovery?.plan?.end,worker:!!recovery?.worker,tension:recovery?.tension,health:player.health};}
       };
-      resize(); setupSavedRace();`).replace("if(state==='racing'&&recovery?.condensed","if(false").replace('        drawFlatbed({x,y,scale},car);','        drawFlatbed({x,y,scale},car); (window.truckDrawn??=new Set()).add(car.phase);')
+      resize(); setupSavedRace();`).replace("if(state==='racing'&&recovery?.condensed","if(false")
+  }));
+  // The 2D view lives in game-canvas.js.
+  await page.route('**/game-canvas.js',route=>route.fulfill({contentType:'text/javascript',body:
+    fs.readFileSync('game-canvas.js','utf8').replace('        drawFlatbed({x,y,scale},car);','        drawFlatbed({x,y,scale},car); (window.truckDrawn??=new Set()).add(car.phase);')
   }));
   await page.route('**/timberline-3d.js',route=>route.fulfill({contentType:'text/javascript',body:
     fs.readFileSync('timberline-3d.js','utf8')

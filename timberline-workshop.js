@@ -1,0 +1,154 @@
+// The garage scene: the workshop room and the car on its turntable.
+// It draws with the renderer's own state, which timberline-3d.js passes in as the shared object.
+export function createWorkshop(shared) {
+  function buildWorkshop(){
+    const structure=[], metal='#252e36', rubber='#14191f', concrete='#404c58';
+    const box=(x,y,z,w,h,d,color)=>{
+      const a=[x-w/2,y,z-d/2],b=[x+w/2,y,z-d/2],c=[x+w/2,y,z+d/2],e=[x-w/2,y,z+d/2];
+      const [A,B,C,E]=[a,b,c,e].map(([x,y,z])=>[x,y+h,z]);
+      const paint=shared.rgb(color);
+      for(const face of [[a,b,B,A],[b,c,C,B],[c,e,E,C],[e,a,A,E],[A,B,C,E]])shared.quad(structure,...face,paint);
+    };
+    const studioShadow=[];
+    for(let x=-12;x<12;x+=2)for(let z=-12;z<12;z+=2)
+      box(x,-.31,z,1.987,.015,1.987,(x+z)%4?concrete:'#46515c');
+    for(const side of [-1,1]){
+      box(side*9,-.3,0,.28,5,18,'#364651');
+      box(0,-.3,side*9,18,5,.26,'#303d49');
+      for(let x=-8;x<=8;x+=2){
+        box(x,-.3,side*8.83,.12,5,.24,'#55636c');
+        box(x,1.95,side*8.79,1.84,.04,.06,'#83a24c');
+      }
+      for(let z=-7;z<=7;z+=3.5){
+        box(side*8.73,4.3,z,.28,.15,1.9,'#d4f4ff');
+        box(0,4.5,z,18,.19,.20,metal);
+        box(0,4.36,z,4,.095,.28,'#e1f4ff');
+      }
+      for(let i=0;i<3;i++){
+        box(side*(3.7+i*.95),-.29,-4.35,.86,.83,.65,i%2?'#364959':'#32403d');
+        for(let j=0;j<3;j++)box(side*(3.7+i*.95),-.14+j*.23,-3.998,.38,.046,.04,'#aabdc6');
+        box(side*4.65,.54,-4.35,2.77,.092,.81,metal);
+        box(side*4.65,1.32,-4.72,2.71,.99,.08,'#263945');
+        box(side*(3.66+i*.51),1.54,-4.65,.10,.43+i*.05,.06,'#9bafbc');
+        box(side*(3.66+i*.51),1.78+i*.05,-4.65,.20,.09,.07,'#bdd1da');
+      }
+      for(let i=0;i<3;i++){
+        const center=[side*4.15,-.18+i*.35,3.65];
+        for(let j=0;j<20;j++){
+          const edge=(n,r,y)=>[center[0]+r*Math.cos(n*Math.PI/10),center[1]+y,center[2]+r*Math.sin(n*Math.PI/10)];
+          shared.quad(structure,edge(j,.45,0),edge(j+1,.45,0),edge(j+1,.45,.30),edge(j,.45,.30),shared.rgb(rubber));
+          shared.quad(structure,edge(j,.45,.30),edge(j+1,.45,.30),edge(j+1,.26,.30),edge(j,.26,.30),shared.rgb('#37424b'));
+        }
+      }
+    }
+    // Workshop detailing: pit floor markings, glowing back-wall banner, red tool chest, floor jack, oil drums, laptop cart.
+    for(let x=-5;x<=5;x+=2) box(x,-.295,-5.8,1.2,.012,.22,'#c8ef47');
+    for(let z=-6;z<=6;z+=2.2){
+      box(-3.6,-.295,z,.14,.012,1.15,'#d4f54e');
+      box(3.6,-.295,z,.14,.012,1.15,'#d4f54e');
+    }
+    // Back hero accent wall with motorsport stripe and light bar.
+    box(0,2.55,-8.72,11.6,1.65,.09,'#18242e');
+    box(0,3.26,-8.65,10.8,.12,.06,'#d8ff4f');
+    box(0,1.82,-8.65,10.8,.08,.06,'#52b8df');
+    for(let i=-3;i<=3;i++) box(i*1.45,2.55,-8.64,.22,1.1,.06,i%2?'#2c3f4e':'#c8ef47');
+    // Rolling red mechanic tool chest & diagnostic laptop cart.
+    box(-4.2,-.29,-1.2,1.25,1.02,.58,'#b7322d');
+    for(let j=0;j<4;j++) box(-4.2,-.12+j*.21,-.89,.98,.045,.04,'#dde6ea');
+    box(-3.1,-.29,-2.6,.68,.95,.54,'#222c35');
+    box(-3.1,.72,-2.72,.52,.34,.04,'#193c52');
+    box(-3.1,.72,-2.69,.46,.28,.02,'#49d8f5');
+    // Hydraulic floor jack (parked cleanly outside the turntable) & workshop oil drums.
+    box(4.15,-.27,1.4,.36,.16,.88,'#c83c2c');
+    box(4.15,-.14,1.8,.05,.72,.05,'#dde6ea');
+    for(const [dx,dz,col] of [[5.6,-2.1,'#245c8a'],[6.25,-2.3,'#b83a2d'],[5.9,-1.5,'#2d6e54']]){
+      for(let j=0;j<12;j++){
+        const a=j*Math.PI/6,b=(j+1)*Math.PI/6,r=.29;
+        shared.quad(structure,[dx+Math.cos(a)*r,-.29,dz+Math.sin(a)*r],[dx+Math.cos(b)*r,-.29,dz+Math.sin(b)*r],
+          [dx+Math.cos(b)*r,.62,dz+Math.sin(b)*r],[dx+Math.cos(a)*r,.62,dz+Math.sin(a)*r],shared.rgb(col));
+      }
+      box(dx,.62,dz,.42,.03,.42,'#b8c6ce');
+    }
+    for(let i=0;i<40;i++){
+      const point=(j,r,y)=>[Math.cos(j*Math.PI/20)*r,y,Math.sin(j*Math.PI/20)*r];
+      shared.triangle(structure,[0,-.045,0],point(i,3.16,-.045),point(i+1,3.16,-.045),shared.rgb('#52646e'));
+      shared.quad(structure,point(i,3.16,-.045),point(i+1,3.16,-.045),point(i+1,3.16,-.26),point(i,3.16,-.26),shared.rgb(i%4?'#27353d':'#b1db51'));
+      shared.quad(structure,point(i,3,-.042),point(i+1,3,-.042),point(i+1,3.025,-.042),point(i,3.025,-.042),shared.rgb('#a8d649'));
+      shared.triangle(studioShadow,[0,-.022,0],point(i,2,-.022),point(i+1,2,-.022),shared.rgb('#273440'));
+    }
+    return {structure:shared.smoothMesh(structure,30),shadow:shared.mesh(studioShadow)};
+  }
+
+  function renderWorkshop(frame,vehicle){
+    const {garage,dt,motion,width,height,options}=frame;
+    shared.workshop ??= buildWorkshop();
+    shared.gl.uniform1f(shared.uniforms.LampStrength,0);
+    shared.gl.uniform1i(shared.uniforms.StreetCount,0);
+    // Overhead softboxes light the garage. The same values shape the paint reflections.
+    const studio={sun:[1.30,1.24,1.16],ambient:[.80,.86,.96],bounce:[.26,.27,.30],top:[.93,.96,1],mid:[.42,.47,.53],low:[.17,.20,.24],fog:[.10,.13,.16],exposure:.82,density:0,base:0};
+    shared.lighting(studio,shared.unit([-.42,.86,.36]),shared.origin,shared.north,0,2);
+    shared.gl.uniform2f(shared.uniforms.Oblique,0,0);
+    if (shared.garageModel!==frame.player.vehicle.index){
+      shared.garageModel=frame.player.vehicle.index;
+      if(motion)shared.garageYaw-=.34;
+    }
+    const follow=motion?1-Math.exp(-9*dt):1;
+    shared.garageYaw=shared.hold(shared.garageYaw,garage.yaw,follow);
+    shared.garageRadius=shared.hold(shared.garageRadius,garage.zoom,follow);
+    const radius=shared.garageRadius;
+    const eye=[radius*Math.sin(shared.garageYaw),2.6+radius*.11,radius*Math.cos(shared.garageYaw)];
+    const forward=shared.unit(shared.subtract([0,.86,0],eye));
+    const right=shared.unit(shared.cross(shared.up,forward));
+    const vertical=shared.cross(forward,right);
+    const pixels=Math.min(window.devicePixelRatio||1,1.75)*options.res/100;
+    const w=Math.max(1,Math.round(width*pixels)),h=Math.max(1,Math.round(height*pixels));
+    if(shared.canvas.width!==w||shared.canvas.height!==h){shared.canvas.width=w;shared.canvas.height=h;}
+    shared.gl.viewport(0,0,w,h);
+    shared.gl.clearColor(.06,.09,.12,1);
+    shared.gl.clear(shared.gl.COLOR_BUFFER_BIT|shared.gl.DEPTH_BUFFER_BIT);
+    shared.gl.enable(shared.gl.DEPTH_TEST);
+    shared.gl.disable(shared.gl.BLEND);
+    shared.gl.depthMask(true);
+    shared.gl.uniform3fv(shared.uniforms.Eye,eye);
+    shared.gl.uniform3fv(shared.uniforms.ViewForward,forward);
+    shared.gl.uniform3fv(shared.uniforms.ViewRight,right);
+    shared.gl.uniform3fv(shared.uniforms.ViewUp,vertical);
+    const lens=2.87*Math.min(1,(w/h)/1.10);
+    shared.gl.uniform2f(shared.uniforms.Lens,lens/(w/h),lens);
+    shared.gl.uniform2f(shared.uniforms.Shift,width>800?.32:0,width>800?.04:.48);
+    shared.gl.uniform1f(shared.uniforms.Clip,.35);
+    shared.gl.uniform1i(shared.uniforms.Ground,0);
+    shared.gl.uniform1i(shared.uniforms.Snow,0);
+    shared.gl.uniform1i(shared.uniforms.Track,0);
+    shared.gl.uniform1f(shared.uniforms.HasIceRefl,0);
+    shared.gl.uniform1f(shared.uniforms.FxNoise,0);
+    shared.gl.uniform1f(shared.uniforms.FxNormals,0);
+    shared.gl.uniform1f(shared.uniforms.FxAO,0);
+    shared.gl.uniform1f(shared.uniforms.FxHdri,1);
+    shared.gl.uniform1f(shared.uniforms.FxShadows,0);
+    shared.gl.uniform1f(shared.uniforms.FxReflection,1);
+    shared.gl.uniform1f(shared.uniforms.FxSSS,0);
+    shared.gl.uniform1f(shared.uniforms.FxRoughness,shared.fx.roughness?1:0);
+    shared.gl.uniform1f(shared.uniforms.CarPass,0);
+    shared.gl.uniformMatrix4fv(shared.uniforms.LightMatrix,false,shared.identityLight);
+    shared.gl.uniform1i(shared.uniforms.CarCount,0);
+    shared.gl.bindFramebuffer(shared.gl.FRAMEBUFFER,null);
+    shared.draw(shared.workshop.structure,shared.origin,shared.east,shared.up,shared.north);
+    shared.gl.enable(shared.gl.BLEND);
+    shared.gl.blendFunc(shared.gl.SRC_ALPHA,shared.gl.ONE_MINUS_SRC_ALPHA);
+    shared.gl.depthMask(false);
+    shared.draw(shared.workshop.shadow,shared.origin,shared.scale(shared.east,.59),shared.up,shared.scale(shared.north,1.2),.31);
+    shared.draw(shared.workshop.shadow,[0,.004,0],shared.scale(shared.east,.48),shared.up,shared.north,.20);
+    if(options.shadow)for(const net of [vehicle.body,vehicle.frontBumper,vehicle.rearBumper])shared.draw(net,[0,-.026,0],shared.east,[0,-.009,0],shared.north,.12);
+    shared.gl.depthMask(true);
+    shared.gl.disable(shared.gl.BLEND);
+    shared.gl.uniform1f(shared.uniforms.CarPass,1);
+    for(const net of [vehicle.body,vehicle.frontBumper,vehicle.rearBumper])shared.draw(net,shared.origin,shared.east,shared.up,shared.north);
+    for(const {pivot,net} of vehicle.wheels)shared.draw(net,[pivot.x,pivot.y,pivot.z],shared.east,shared.up,shared.north);
+    shared.gl.uniform1f(shared.uniforms.CarPass,0);
+    shared.veil=0;
+    return true;
+  }
+
+  return { buildWorkshop, renderWorkshop };
+}

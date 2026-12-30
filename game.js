@@ -24,8 +24,214 @@ import { rallyWinch } from './rally-winch.js';
 import { createTimberline3D } from './timberline-3d.js';
 import { FX_EFFECTS } from './timberline-fx.js';
 import { createWinterRendering } from './winter-rendering.js';
+import { createPages } from './game-pages.js';
+import { createCanvasView } from './game-canvas.js';
+import { createHud } from './game-hud.js';
 (() => {
   'use strict';
+
+  // game-hud.js reads and changes these through getters and setters.
+  const sharedHud = {
+    get $() { return $; },
+    get GATES_PER_LAP() { return GATES_PER_LAP; },
+    get TOTAL_LAPS() { return TOTAL_LAPS; }, set TOTAL_LAPS(value) { TOTAL_LAPS = value; },
+    get TRACK_LENGTH() { return TRACK_LENGTH; }, set TRACK_LENGTH(value) { TRACK_LENGTH = value; },
+    get academyRun() { return academyRun; }, set academyRun(value) { academyRun = value; },
+    get callingUntil() { return callingUntil; }, set callingUntil(value) { callingUntil = value; },
+    get careerEvent() { return careerEvent; }, set careerEvent(value) { careerEvent = value; },
+    get careerRound() { return careerRound; }, set careerRound(value) { careerRound = value; },
+    get change() { return change; },
+    get changeUntil() { return changeUntil; }, set changeUntil(value) { changeUntil = value; },
+    get competition() { return competition; },
+    get course() { return course; }, set course(value) { course = value; },
+    get damageModel() { return damageModel; },
+    get driverName() { return driverName; },
+    get elapsed() { return elapsed; }, set elapsed(value) { elapsed = value; },
+    get eliminationAt() { return eliminationAt; }, set eliminationAt(value) { eliminationAt = value; },
+    get formatTime() { return formatTime; },
+    get ghost() { return ghost; }, set ghost(value) { ghost = value; },
+    get lapSectors() { return lapSectors; }, set lapSectors(value) { lapSectors = value; },
+    get lapStarted() { return lapStarted; }, set lapStarted(value) { lapStarted = value; },
+    get lapTimes() { return lapTimes; }, set lapTimes(value) { lapTimes = value; },
+    get lapValid() { return lapValid; }, set lapValid(value) { lapValid = value; },
+    get lastRank() { return lastRank; }, set lastRank(value) { lastRank = value; },
+    get legacyGhost() { return legacyGhost; }, set legacyGhost(value) { legacyGhost = value; },
+    get liveCar() { return liveCar; },
+    get mapPoint() { return mapPoint; },
+    get markers() { return markers; },
+    get mode() { return mode; }, set mode(value) { mode = value; },
+    get muted() { return muted; }, set muted(value) { muted = value; },
+    get notes() { return notes; },
+    get options() { return options; },
+    get penalty() { return penalty; }, set penalty(value) { penalty = value; },
+    get physics() { return physics; },
+    get player() { return player; }, set player(value) { player = value; },
+    get raceAssists() { return raceAssists; }, set raceAssists(value) { raceAssists = value; },
+    get raceLaps() { return raceLaps; },
+    get racers() { return racers; }, set racers(value) { racers = value; },
+    get ranking() { return ranking; },
+    get resetNoticeUntil() { return resetNoticeUntil; }, set resetNoticeUntil(value) { resetNoticeUntil = value; },
+    get rev() { return rev; },
+    get screen() { return screen; }, set screen(value) { screen = value; },
+    get sectorMarks() { return sectorMarks; }, set sectorMarks(value) { sectorMarks = value; },
+    get series() { return series; }, set series(value) { series = value; },
+    get sessionDistance() { return sessionDistance; }, set sessionDistance(value) { sessionDistance = value; },
+    get setText() { return setText; },
+    get shownRevs() { return shownRevs; }, set shownRevs(value) { shownRevs = value; },
+    get splitGrid() { return splitGrid; },
+    get spokenNote() { return spokenNote; }, set spokenNote(value) { spokenNote = value; },
+    get state() { return state; }, set state(value) { state = value; },
+    get surfaceNow() { return surfaceNow; },
+    get syncTowOffer() { return syncTowOffer; },
+    get testActive() { return testActive; }, set testActive(value) { testActive = value; },
+    get testRun() { return testRun; }, set testRun(value) { testRun = value; },
+    get testSurface() { return testSurface; }, set testSurface(value) { testSurface = value; },
+    get trackData() { return trackData; },
+    get turnBox() { return turnBox; },
+    get ui() { return ui; },
+    get voice() { return voice; },
+    get weatherNow() { return weatherNow; }, set weatherNow(value) { weatherNow = value; }
+  };
+  const { navigation, splitAt, gapAt, gapText, liveStandings, comparisonPanels, updateHUD, updateTestHUD } = createHud(sharedHud);
+
+  // game-canvas.js reads and changes these through getters and setters.
+  const sharedCanvasView = {
+    get CAR_FRAME_HEIGHT() { return CAR_FRAME_HEIGHT; },
+    get CAR_FRAME_STEP() { return CAR_FRAME_STEP; },
+    get CAR_FRAME_WIDTH() { return CAR_FRAME_WIDTH; },
+    get CAR_MAX_ANGLE() { return CAR_MAX_ANGLE; },
+    get H() { return H; }, set H(value) { H = value; },
+    get MAX_SPEED() { return MAX_SPEED; },
+    get TAU() { return TAU; },
+    get TRACK_LENGTH() { return TRACK_LENGTH; }, set TRACK_LENGTH(value) { TRACK_LENGTH = value; },
+    get W() { return W; }, set W(value) { W = value; },
+    get canvasCamera() { return canvasCamera; }, set canvasCamera(value) { canvasCamera = value; },
+    get competition() { return competition; },
+    get course() { return course; }, set course(value) { course = value; },
+    get courseBoundary() { return courseBoundary; },
+    get courseGap() { return courseGap; },
+    get ctx() { return ctx; },
+    get dayMode() { return dayMode; }, set dayMode(value) { dayMode = value; },
+    get elapsed() { return elapsed; }, set elapsed(value) { elapsed = value; },
+    get fallbackTrees() { return fallbackTrees; },
+    get flash() { return flash; }, set flash(value) { flash = value; },
+    get ghostPose() { return ghostPose; },
+    get guidance() { return guidance; }, set guidance(value) { guidance = value; },
+    get keys() { return keys; },
+    get laneOf() { return laneOf; },
+    get options() { return options; },
+    get player() { return player; }, set player(value) { player = value; },
+    get powder() { return powder; }, set powder(value) { powder = value; },
+    get previewAtlas() { return previewAtlas; }, set previewAtlas(value) { previewAtlas = value; },
+    get previewKey() { return previewKey; }, set previewKey(value) { previewKey = value; },
+    get racers() { return racers; }, set racers(value) { racers = value; },
+    get recovery() { return recovery; }, set recovery(value) { recovery = value; },
+    get recoveryProjection() { return recoveryProjection; },
+    get reducedMotion() { return reducedMotion; },
+    get rivalAtlases() { return rivalAtlases; },
+    get roadState() { return roadState; }, set roadState(value) { roadState = value; },
+    get scene3D() { return scene3D; }, set scene3D(value) { scene3D = value; },
+    get shake() { return shake; }, set shake(value) { shake = value; },
+    get snow() { return snow; }, set snow(value) { snow = value; },
+    get state() { return state; }, set state(value) { state = value; },
+    get surfaceNow() { return surfaceNow; },
+    get testActive() { return testActive; }, set testActive(value) { testActive = value; },
+    get testing() { return testing; },
+    get trackCurve() { return trackCurve; },
+    get trackData() { return trackData; },
+    get trackHill() { return trackHill; },
+    get weatherNow() { return weatherNow; }, set weatherNow(value) { weatherNow = value; },
+    get winch() { return winch; },
+    get winter() { return winter; }
+  };
+  const { frostPoints, drawWindshield, drawMountainLayer, drawTree, drawCar, drawFlatbed, render, drawWeather } = createCanvasView(sharedCanvasView);
+
+  // game-pages.js reads and changes these through getters and setters.
+  const sharedPages = {
+    get PHYSICS_VERSION() { return PHYSICS_VERSION; },
+    get TOTAL_LAPS() { return TOTAL_LAPS; }, set TOTAL_LAPS(value) { TOTAL_LAPS = value; },
+    get academyProgress() { return academyProgress; }, set academyProgress(value) { academyProgress = value; },
+    get academyRules() { return academyRules; },
+    get academyRun() { return academyRun; }, set academyRun(value) { academyRun = value; },
+    get actions() { return actions; },
+    get activeServiceBook() { return activeServiceBook; },
+    get assistFrom() { return assistFrom; }, set assistFrom(value) { assistFrom = value; },
+    get assistKey() { return assistKey; },
+    get assistance() { return assistance; }, set assistance(value) { assistance = value; },
+    get back() { return back; },
+    get binds() { return binds; }, set binds(value) { binds = value; },
+    get build() { return build; },
+    get button() { return button; },
+    get camera() { return camera; },
+    get career() { return career; }, set career(value) { career = value; },
+    get careerEvent() { return careerEvent; }, set careerEvent(value) { careerEvent = value; },
+    get careerRound() { return careerRound; }, set careerRound(value) { careerRound = value; },
+    get careerRules() { return careerRules; },
+    get championships() { return championships; }, set championships(value) { championships = value; },
+    get chosen() { return chosen; },
+    get competition() { return competition; },
+    get controls() { return controls; },
+    get course() { return course; }, set course(value) { course = value; },
+    get dailyLabel() { return dailyLabel; },
+    get dailyResult() { return dailyResult; }, set dailyResult(value) { dailyResult = value; },
+    get dailyRun() { return dailyRun; }, set dailyRun(value) { dailyRun = value; },
+    get dailyStore() { return dailyStore; }, set dailyStore(value) { dailyStore = value; },
+    get dailyToday() { return dailyToday; },
+    get damageModel() { return damageModel; },
+    get dayMode() { return dayMode; }, set dayMode(value) { dayMode = value; },
+    get difficulty() { return difficulty; }, set difficulty(value) { difficulty = value; },
+    get driverName() { return driverName; },
+    get driverProfile() { return driverProfile; },
+    get effectName() { return effectName; },
+    get formatTime() { return formatTime; },
+    get fullscreenButton() { return fullscreenButton; },
+    get garage() { return garage; },
+    get garageFrom() { return garageFrom; }, set garageFrom(value) { garageFrom = value; },
+    get garageSave() { return garageSave; }, set garageSave(value) { garageSave = value; },
+    get garageTab() { return garageTab; }, set garageTab(value) { garageTab = value; },
+    get gearLabel() { return gearLabel; },
+    get grid() { return grid; }, set grid(value) { grid = value; },
+    get icons() { return icons; },
+    get inputRules() { return inputRules; },
+    get keyName() { return keyName; },
+    get labels() { return labels; },
+    get latestReplay() { return latestReplay; }, set latestReplay(value) { latestReplay = value; },
+    get libraryItems() { return libraryItems; }, set libraryItems(value) { libraryItems = value; },
+    get mode() { return mode; }, set mode(value) { mode = value; },
+    get opponents() { return opponents; }, set opponents(value) { opponents = value; },
+    get options() { return options; },
+    get padBindings() { return padBindings; }, set padBindings(value) { padBindings = value; },
+    get player() { return player; }, set player(value) { player = value; },
+    get presets() { return presets; },
+    get profileFilters() { return profileFilters; },
+    get qualityNames() { return qualityNames; },
+    get range() { return range; },
+    get records() { return records; }, set records(value) { records = value; },
+    get resolutions() { return resolutions; },
+    get result() { return result; }, set result(value) { result = value; },
+    get row() { return row; },
+    get scene3D() { return scene3D; }, set scene3D(value) { scene3D = value; },
+    get sceneActive() { return sceneActive; }, set sceneActive(value) { sceneActive = value; },
+    get select() { return select; },
+    get series() { return series; }, set series(value) { series = value; },
+    get serviceFrom() { return serviceFrom; }, set serviceFrom(value) { serviceFrom = value; },
+    get settingTabs() { return settingTabs; },
+    get state() { return state; }, set state(value) { state = value; },
+    get storage() { return storage; },
+    get supportedViews() { return supportedViews; },
+    get tab() { return tab; }, set tab(value) { tab = value; },
+    get text() { return text; },
+    get timeLabels() { return timeLabels; },
+    get toggle() { return toggle; },
+    get trackData() { return trackData; },
+    get upgrade() { return upgrade; },
+    get vehicleLabel() { return vehicleLabel; },
+    get viewNames() { return viewNames; },
+    get voice() { return voice; },
+    get weatherLabels() { return weatherLabels; },
+    get weatherMode() { return weatherMode; }, set weatherMode(value) { weatherMode = value; }
+  };
+  const { recordReplayActions, resultsPage, settings, garagePage, courseCard, raceSetup, modeScreen, continueTarget, homePage, creditsPage, championshipScreen, assistsPage, recordsPage, servicePage, academyPage, academyResult, careerResults } = createPages(sharedPages);
 
   const canvas = document.querySelector('#game');
   const sceneCanvas = document.querySelector('#game-3d');
@@ -355,15 +561,6 @@ import { createWinterRendering } from './winter-rendering.js';
     }
     return take;
   }
-  function recordReplayActions(record){
-    if(!record.replayId)return '<small>No replay recorded for this race.</small>';
-    const id=record.replayId;
-    if(!/^[a-z0-9-]{8,64}$/i.test(id))return '<small>Replay unavailable on this device.</small>';
-    if(id!==latestReplay?.id&&!libraryItems.some(entry=>entry.id===id&&entry.version===1)){
-      return '<small>Replay unavailable on this device.</small>';
-    }
-    return '<span>'+button('watch-'+id,'Replay')+button('telemetry-'+id,'Telemetry')+'</span>';
-  }
   function comparableLap(record){
     const key=record?.meta;
     if(!key)return null;
@@ -509,30 +706,6 @@ import { createWinterRendering } from './winter-rendering.js';
     },'image/png');
     studio.setDirty();
   }
-  // Continue, Restart and Watch replay up front; the rest under "More".
-  function resultsPage(){
-    const more=[];
-    let next,restart='';
-    if(mode==='career'){
-      const nextRound=careerEvent===5&&career.rounds.length>careerRound&&career.rounds.length<5;
-      next=nextRound?button('career-race-5','Next round','primary'):button('career','Continue','primary');
-      if(nextRound)more.push(button('career','Back to Career'));
-      more.push(button('career-service','Rally Service'),button('home','Main Menu'));
-    }else if(mode==='championship'){
-      next=series?.rounds.length<5?button('series-next','Next Race','primary'):button('series-screen','Championship standings','primary');
-      if(series?.rounds.length<5)more.push(button('service','Rally Service'));
-      more.push(button('home','Main Menu'));
-    }else{
-      next=button('home','Continue','primary');
-      restart=button('race','Restart');
-      if(!dailyRun)more.push(button('setup','Change Setup'));
-    }
-    if(latestReplay)more.unshift(button('telemetry-latest','Race Telemetry'),button('save-replay','Save Replay'));
-    const daily=dailyResult?'<p class="daily-note">Daily challenge · '+(dailyResult.best?(dailyResult.previous?'New best, '+formatTime(dailyRun&&dailyStore.days[dailyRun.id]?.best)+' (was '+formatTime(dailyResult.previous)+')':'First time today · '+formatTime(dailyStore.days[dailyRun?.id]?.best)):'Today\'s best stays '+formatTime(dailyResult.previous))+'</p>':'';
-    return result+daily+(more.length?'<div class="result-more" id="result-more" role="group" aria-label="More actions" hidden>'+more.join('')+'</div>':'')+
-      '<div class="result-actions">'+next+restart+(latestReplay?button('watch-latest','Watch Replay'):'')+
-      (more.length?'<button type="button" data-go="result-more" aria-expanded="false" aria-controls="result-more">More</button>':'')+'</div>';
-  }
   function saveTrial(time){
     if(!lapValid||ghostSamples.length<3)return;
     const key=ghostKey();
@@ -599,49 +772,6 @@ import { createWinterRendering } from './winter-rendering.js';
   }
   const supportedViews=()=>scene3D?viewModes:canvasViews;
   const fullscreenButton=()=>document.fullscreenEnabled?button('fullscreen',document.fullscreenElement?'Exit fullscreen':'Fullscreen','small'):'';
-  function settings(){
-    const preset=presets.findIndex(p=>Object.keys(p).every(k=>p[k]===options[k]));
-    const fields={
-      'Co-driver':()=>toggle('Spoken calls','notesVoice')+range('Voice volume','notesVolume')+
-        select('Call timing','notesTiming',['Early','Normal','Late'],options.notesTiming)+
-        select('Call detail','notesDetail',['Simple','Detailed'],options.notesDetail)+
-        toggle('Visual pace notes','notesVisual')+toggle('Cockpit co-driver','notesModel')+
-        select('Voice','notesVoiceId',['System default',...voice.voices().map(item=>item.name.replace(/[<>&]/g,''))],options.notesVoiceId),
-      Graphics:()=>select('Overall quality','quality',qualityNames,preset)+select('Render resolution','res',resolutions.slice(0,qualityNames.length).map(n=>n+'%'),resolutions.indexOf(options.res))+
-        (scene3D?select('Vehicle shadows','shadow',['Off','Soft','Layered'],options.shadow)+select('Environment detail','world',labels,options.world)+select('Opponent detail','detail',labels,options.detail):'')+
-        select('Snow particles','snow',labels,options.snow)+toggle('Adaptive render resolution','adaptive')+
-        (scene3D?.ready?select('Shadow map resolution','shadowMap',['512 px','1024 px','2048 px'],options.shadowMap)+
-          range('Motion blur strength','blurStrength')+FX_EFFECTS.map(item=>toggle(item.name,effectName(item.id))).join(''):
-          '<p>Simplified Canvas renderer active. WebGL graphics controls require an available WebGL context.</p>')+
-        toggle('Camera shake','shake')+toggle('Performance overlay','fps')+fullscreenButton(),
-      Audio:()=>range('Master volume','master')+range('Engine','engine')+range('Rival engines','rivals')+range('Interior sound','interior')+range('Sound effects','sfx')+range('Wind','wind')+range('Trackside ambience','ambience')+toggle('Mute','mute'),
-      Gameplay:()=>select('Damage','damage',damageModel.modes,options.damage)+
-        select('Windshield wipers','wipers',['Off','Automatic','Manual'],options.wipers)+toggle('Condensed tow camera','fastTow')+
-        button('assists-screen','Driving assists','small')+select('Handling preset','handling',['Arcade','Balanced','Simulation'],options.handling)+range('Steering sensitivity','steer',50,150)+select('Camera preference','view',supportedViews().map(k=>viewNames[k]),Math.max(0,supportedViews().indexOf(camera.mode)))+
-        (scene3D?select('Chase camera distance','chaseDistance',['Near','Normal','Far'],options.chaseDistance)+range('Look sensitivity','look',50,150)+range('Return to centre speed','lookReturn',50,200):'')+range('HUD scale','hud',75,125)+select('Speed unit','units',['KM/H','MPH'],Number(options.units==='MPH')),
-      Controls:()=>'<h3>Keyboard</h3>'+controls(true)+button('reset','Reset keyboard','small')+
-        '<h3>Controller</h3><p>Press a button on a compatible controller to wake it. Bindings swap when an assigned button is chosen.</p>'+
-        range('Left-stick dead zone','padDead',0,45)+range('Controller steering','padSteer',50,150)+toggle('Vibration','vibration')+
-        Object.entries(padBindings).map(([key,index])=>select(actions[key],'pad-map-'+key,inputRules.labels,index)).join('')+
-        button('pad-defaults','Reset controller','small')+
-        '<h3>Touch controls</h3>'+select('Show touch controls','touchMode',['Automatic','Always','Off'],options.touchMode)+
-        toggle('Virtual steering wheel','touchWheel')+range('Button size','touchSize',70,145)+range('Button opacity','touchOpacity',35,100)+
-        range('Touch steering sensitivity','touchSensitivity',50,150),
-      Accessibility:()=>range('HUD scale','hud',75,125)+toggle('High-contrast HUD','highContrast')+
-        toggle('Colorblind-friendly indicators','colorSafe')+toggle('Reduced motion','reduced')+
-        toggle('Camera shake','shake')+range('Camera shake strength','shakeStrength')+
-        range('Menu text size','textSize',85,135)+select('Speed unit','units',['KM/H','MPH'],Number(options.units==='MPH')),
-      'Save Data':()=>'<p>Download your local career, settings, garage, ghost laps and records. Importing a backup replaces only the categories included in that file.</p>'+
-        (storage.status()?'<p>'+storage.status()+'</p>':'')+button('export-save','Download backup','primary')+
-        (state==='menu'?'<label class="save-file">Choose a backup to import <input id="save-import" type="file" accept=".json,application/json"></label>':'<p>Return to the main menu to import a backup.</p>')
-    };
-    return '<nav role="tablist" aria-label="Settings sections">'+settingTabs.map(name=>
-      '<button type="button" role="tab" data-go="tab-'+name+'" aria-selected="'+(name===tab)+
-      '" class="'+(name===tab?'selected':'')+'">'+name+'</button>').join('')+'</nav>'+
-      '<div class="settings-fields" role="tabpanel" aria-label="'+tab+'">'+fields[tab]()+'</div>'+
-      '<div role="status" id="message"></div><footer>'+button('back','Back','primary')+button('defaults','Restore defaults')+'</footer>';
-
-  }
   const garage = rallyGarage;
   let garageSave = garage.validate(read('garage',null));
   let garageTab = 'fleet', garageFrom = 'home';
@@ -672,41 +802,6 @@ import { createWinterRendering } from './winter-rendering.js';
     save('garage',garageSave);
     installVehicle();
   }
-  function garagePage(){
-    const spec=chosen(),config=build(),up=upgrade();
-    const tabs='<nav aria-label="Garage sections">'+button('garage-fleet','Vehicles',garageTab==='fleet'?'selected':'')+
-      button('garage-upgrades','Upgrades',garageTab==='upgrades'?'selected':'')+
-      button('garage-custom','Customize',garageTab==='custom'?'selected':'')+'</nav>';
-    const selectField=(name,key,choices)=>select(name,'garage-'+key,choices,config[key]);
-    const upgradeField=(name,key,choices)=>select(name,'upgrade-'+key,choices,up[key]);
-    const paintNames=['Arctic White','Midnight Black','Glacier Blue','Racing Red','Forest Green','Electric Lime','Custom color'];
-    const picker=(name,key)=>row(name,`<input type="color" data-garage-color="${key}" value="${config[key]}">`);
-    const upgrades=()=>upgradeField('Engine','engine',garage.upgradeFields.engine)+
-      selectField('Tires','tire',garage.fields.tire)+
-      upgradeField('Brakes','brakes',garage.upgradeFields.brakes)+
-      upgradeField('Suspension','suspension',garage.upgradeFields.suspension)+
-      upgradeField('Exhaust','exhaust',garage.upgradeFields.exhaust)+
-      '<p class="garage-test">Live measured performance with current upgrades and tires:</p><dl class="garage-stats">'+
-      garage.stats(garageSave.selected,config.tire,up).map(([label,value,ratio])=>`<div><dt>${label}</dt><dd>${value}</dd><meter aria-hidden="true" max="1" value="${Math.min(1,ratio)}"></meter></div>`).join('')+'</dl>';
-    const customization=()=>select('Paint preset','garage-paint',paintNames,garage.paint.indexOf(config.paint)<0?6:garage.paint.indexOf(config.paint))+
-      picker('Body color','paint')+picker('Accent color','accent')+
-      selectField('Livery','livery',garage.fields.livery)+selectField('Wheel style','wheels',garage.fields.wheels)+
-      upgradeField('Rim finish','rimFinish',garage.upgradeFields.rimFinish)+
-      row('Racing number','<input id="race-number" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" value="'+config.number+'">')+
-      selectField('Spoiler','spoiler',garage.fields.spoiler)+selectField('Roof','roof',garage.fields.roof)+
-      button('garage-confirm','Reset this vehicle','small');
-    const fleet=()=>`<div class="vehicle-cards" aria-label="Vehicles">${garage.cars.map((item,index)=>
-      `<button class="${garageSave.selected===index?'selected':''}" data-go="vehicle-${index}" aria-pressed="${garageSave.selected===index}" style="--paint:${garageSave.builds[index].paint}"><i></i><span>${item.name}<small>#${garageSave.builds[index].number}</small></span></button>`).join('')}</div>`+
-      `<p class="car-description">${spec.description}</p>`+
-      selectField('Tires','tire',garage.fields.tire)+`<p class="tire-note">${garage.tires[config.tire].note}</p>`+
-      '<p class="garage-test">Compacted snow unless marked off-road. Flat course, selected tires, assists off.</p><dl class="garage-stats">'+garage.stats(garageSave.selected,config.tire,up).map(([label,value,ratio])=>`<div><dt>${label}</dt><dd>${value}</dd><meter aria-hidden="true" max="1" value="${Math.min(1,ratio)}"></meter></div>`).join('')+'</dl>';
-    return tabs+(garageTab==='fleet'?fleet():garageTab==='upgrades'?upgrades():customization())+button('vehicle-test','Vehicle Test','small')+
-      button('test-settings','Test Conditions','small')+button('service','Rally Service','small')+button('garage-exit',garageFrom==='setup'?'Back to Quick Race':'Main Menu','primary')+
-      '<div class="orbit-zone" aria-hidden="true"></div><div class="orbit-controls">'+
-      button('orbit-left','Rotate left','small')+button('orbit-right','Rotate right','small')+
-      button('orbit-in','Zoom in','small')+button('orbit-out','Zoom out','small')+'</div>'+
-      (sceneActive?'<p class="orbit-help">Drag to rotate · Scroll to zoom</p>':'<p class="orbit-help">Canvas preview · WebGL workshop unavailable</p>');
-  }
   function zoomGarage(amount){
     orbit.zoom = Math.max(4.35,Math.min(8.45,orbit.zoom+amount));
   }
@@ -731,48 +826,6 @@ import { createWinterRendering } from './winter-rendering.js';
 
   const timeLabels=trackData.daylight.map(item=>item.name);
   const weatherLabels=trackData.weather.map(item=>item.name);
-  function courseCard(item,index){
-    return `<button class="course-card ${item===course?'selected':''}" style="--course-preview:url(${new URL('assets/track-'+item.id+'.jpg',document.baseURI).href})" data-go="track-${index}" aria-pressed="${item===course}">
-      <svg aria-hidden="true" viewBox="0 0 120 84"><path d="${item.mapPath}"/></svg>
-      <span>${item.name}<small>${(item.meters/1000).toFixed(2)} km · ${item.difficulty}</small></span>
-    </button>`;
-  }
-  function raceSetup(){
-    const laps=records.filter(r=>r.physics===PHYSICS_VERSION&&r.damageMode===options.damage&&r.track===course.id&&r.mode===mode&&
-      r.vehicle===garageSave.selected&&r.tire===build().tire&&r.weather===weatherMode&&r.day===dayMode&&
-      r.assists===assistKey()&&(mode==='trial'||r.difficulty===difficulty)).flatMap(r=>r.times);
-    const profile=course.rows.map(point=>point[1]),low=Math.min(...profile),high=Math.max(...profile);
-    const elevation=profile.filter((_,i)=>i%5===0).map((height,i)=>
-      (i/(Math.ceil(profile.length/5)-1)*160).toFixed(1)+','+(38-(height-low)/Math.max(1,high-low)*31).toFixed(1)).join(' ');
-    const counts={};
-    for(let i=0;i<300;i++){const type=course.surface(i*course.length/300,0);counts[type]=(counts[type]??0)+1;}
-    const split=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([type,n])=>trackData.surfaces[type]+' '+Math.round(n/3)+'%').join(' · ');
-    const corners=Object.entries(course.turns.reduce((out,turn)=>(out[turn.severity]=(out[turn.severity]??0)+1,out),{}))
-      .map(([name,n])=>n+' '+name.toLowerCase()).join(' · ');
-    const description=`<div class="course-description"><h3>${course.name}</h3><p>${course.terrain}</p>
-      <dl><div><dt>Route</dt><dd>${(course.meters/1000).toFixed(2)} km · ${course.difficulty}</dd></div>
-      <div><dt>Road, sampled at the centre</dt><dd>${split}</dd></div>
-      <div><dt>Major corners</dt><dd>${corners}</dd></div>
-      <div><dt>Expected conditions</dt><dd>${weatherLabels[weatherMode]} · ${timeLabels[dayMode]}</dd></div>
-      <div><dt>Recommended</dt><dd>${garage.tires[course.tire].name}</dd></div>
-      ${laps.length?`<div><dt>Matching best</dt><dd>${formatTime(Math.min(...laps))}</dd></div>`:''}</dl>
-      <figure class="elevation-profile"><svg viewBox="0 0 160 42" role="img" aria-label="Track elevation profile">
-        <polyline points="${elevation}" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-        <figcaption>Elevation · ${Math.round(low)}–${Math.round(high)} m</figcaption></figure></div>`;
-    const solo=mode==='trial'||mode==='practice';
-    const gridLabels=['Random',...Array.from({length:opponents+1},(_,i)=>'P'+(i+1))];
-    return `<div class="courses" aria-label="Courses">${trackData.courses.map(courseCard).join('')}</div>${description}
-      <div class="race-options">
-      ${mode==='quick'?select('Laps','laps',[1,3,5],[1,3,5].indexOf(TOTAL_LAPS)):''}
-      ${solo?'':select('Opponents','opponents',[1,2,3,4,5],opponents-1)}
-      ${solo?'':select('Difficulty','difficulty',competition.levels.map(level=>level.name),difficulty)}
-      ${mode==='quick'?select('Starting grid','grid',gridLabels,grid===-1?0:grid===null?opponents+1:Math.min(opponents,grid)+1):''}
-      ${select('Weather','weather',weatherLabels,weatherMode)}
-      ${select('Time of day','day',timeLabels,dayMode)}</div>
-      <p>${vehicleLabel(garageSave.selected,build().number)} · ${garage.tires[build().tire].name}</p>
-      <footer>${button('race',mode==='practice'?'Start Practice':'Start Race','primary')+(mode==='practice'?button('vehicle-test','Vehicle Test')+button('test-settings','Test Conditions'):'')+
-        button('garage','Change vehicle')+button('assists-screen','Driving assists')+button('modes','Modes')}</footer>`;
-  }
   function selectTrack(index){
     const next=trackData.courses[index];
     if(!next||next===course)return;
@@ -801,13 +854,6 @@ import { createWinterRendering } from './winter-rendering.js';
     raceWeather.cover=Math.min(.94,base.cover*.82+roadState.cover*.32);
     return raceWeather;
   }
-  function modeScreen(){
-    const today=dailyToday(),best=dailyStore.days[today.id]?.best;
-    const extra=[['academy','Driving Academy','Seven short lessons, from the first corner to a damaged car.'],
-      ['daily','Daily challenge',dailyLabel(today)+(best?' · Today\'s best '+formatTime(best):'')]];
-    return '<div class="mode-list">'+[...competition.modes.map(([id,title,description])=>['mode-'+id,title,description]),...extra].map(([id,title,description])=>
-      `<button data-go="${id}"><strong>${title}</strong><span>${description}</span></button>`).join('')+'</div>'+back();
-  }
   // The same track, car and conditions for everyone today.
   const dailyToday=()=>dailyRules.forDate(new Date(),{tracks:trackData.courses.length,cars:garage.cars.length,weathers:5,times:trackData.daylight.length});
   const dailyLabel=today=>trackData.courses[today.track].name+' · '+garage.cars[today.car].name+' · '+weatherLabels[today.weather]+' · '+timeLabels[today.day];
@@ -823,128 +869,14 @@ import { createWinterRendering } from './winter-rendering.js';
     garageSave.selected=dailyRun.previousCar;dailyRun=null;
     setupSavedRace();
   }
-  // What "Continue" picks up: a career, a championship, or the kind of race driven last.
-  function continueTarget(){
-    if(storage.writable()&&career.attempt>0){
-      const next=careerRules.events.find((event,i)=>!career.scores[i].completed);
-      return {go:'career',title:'Career',detail:(career.profile.name)+' · '+(next?next.name:'Every event complete')};
-    }
-    if(series&&series.rounds.length<5)return {go:'mode-championship',title:'Championship',detail:'Round '+(series.rounds.length+1)+' of 5 · '+trackData.courses[series.rounds.length].name};
-    return {go:'setup',title:records.length?'Quick Race':'First race',detail:course.name+' · '+TOTAL_LAPS+(TOTAL_LAPS===1?' lap':' laps')};
-  }
-  function homePage(){
-    const next=continueTarget(),today=dailyToday(),best=dailyStore.days[today.id]?.best;
-    const conditions=weatherLabels[weatherMode]+' · '+timeLabels[dayMode];
-    const car=garage.cars[garageSave.selected];
-    return `<div class="brand"><h1>TIMBER<span>LINE</span></h1><div class="series"><i></i>Snow Rally</div></div>
-      <div class="home-main">
-        <button data-go="setup" class="race">Race<span>${text(course.name)} · ${TOTAL_LAPS} ${TOTAL_LAPS===1?'lap':'laps'}</span></button>
-        <div class="home-row">${button('career','Career')+button('modes','Modes')+button('garage','Garage')}</div>
-        <div class="home-cards">
-          <button data-go="continue" class="card" data-card="continue"><small>Continue</small><strong>${text(next.title)}</strong><span>${text(next.detail)}</span></button>
-          <button data-go="daily" class="card" data-card="daily"><small>Daily challenge</small><strong>${trackData.courses[today.track].name}</strong>
-            <span>${garage.cars[today.car].name} · ${weatherLabels[today.weather]}${best?' · Best '+formatTime(best):''}</span></button>
-        </div>
-      </div>
-      <section class="home-car" aria-label="Selected car">
-        <button data-go="car-prev" class="arrow" aria-label="Previous car">‹</button>
-        <div><small>#${text(build().number)} · ${car.description}</small><strong>${car.name}</strong><span>${course.name} · ${conditions}</span></div>
-        <button data-go="car-next" class="arrow" aria-label="Next car">›</button>
-      </section>
-      <nav class="corner" aria-label="More">${[['settings','Settings'],['help','How to Play'],['records','Records'],['credits','Credits']].map(([id,label])=>
-        `<button data-go="${id}" class="icon" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[id]}"/></svg></button>`).join('')}</nav>
-      <div class="edition">Early access &nbsp;/&nbsp; Build 20</div>
-      ${scene3D?.ready?'':'<p class="renderer-note">Simplified Canvas renderer active · WebGL unavailable</p>'}`;
-  }
-  function creditsPage(){
-    return `<div class="credits">
-      <p>Timberline is made with its own engine, physics, cars, tracks and sounds.</p>
-      <h3>Sound</h3><p>One engine loop is "21_6500_4062.wav" by Chippy569 (Freesound 162522), CC0 1.0. Every other sound is made by the game's code.</p>
-      <h3>Fonts</h3><p>Barlow Condensed and Inter, both under the SIL Open Font License.</p>
-      <h3>Cars, tracks and pictures</h3><p>Designed in the game's own code. No real car, brand or logo is used.</p>
-      <p>The full list, with licences, is in assets/CREDITS.md.</p></div>`+back();
-  }
-  function championshipScreen(){
-    const round=series?.rounds.length??0;
-    const complete=round===5;
-    const table=series?competition.table(series):[];
-    const winner=table[0];
-    const labels=table.map((r,i)=>`<div class="standing"><span>${i+1} · ${driverName(r.id)}</span><b>${r.score} pts</b></div>`).join('');
-    const next=complete?'<p>Champion · <strong>'+driverName(winner.id)+'</strong></p>':
-      '<p>Round '+(round+1)+' / 5 · '+trackData.courses[round].name+'</p>';
-    const action=series&&!complete?button('series-next',round?'Continue Championship':'Start Championship','primary'):
-      select('Difficulty','series-difficulty',competition.levels.map(level=>level.name),difficulty)+button('series-new',series?'Start New Championship':'Start Championship','primary');
-    return next+labels+action+(series&&!complete?button('service','Rally Service'):'')+back();
-  }
   function driverName(id){
     return id===0?'You':competition.drivers[id-1]?.name??'Driver';
-  }
-  function assistsPage(){
-    const preset=competition.presets.findIndex(value=>competition.signature(value)===assistKey());
-    return select('Preset','assist-preset',['Beginner','Balanced','Simulation','Custom'],preset<0?3:preset)+
-      Object.entries(competition.assistNames).map(([key,label])=>row(label,`<input type="checkbox" data-assist="${key}" ${assistance[key]?'checked':''}>`)).join('')+
-      `<p>Shift up with ${keyName(binds.upshift)} and down with ${keyName(binds.downshift)}. Assists apply when a new session starts.</p>`+button('back',assistFrom==='setup'?'Back to Race Setup':'Back to Settings');
-  }
-  function recordsPage(){
-    const filters=[
-      ['track','Track',trackData.courses.map(item=>item.name),r=>trackData.courses.findIndex(item=>item.id===(r.track??'whiteout'))],
-      ['vehicle','Vehicle',garage.cars.map(item=>item.name),r=>r.vehicle??0],
-      ['weather','Weather',weatherLabels,r=>r.weather??-1],
-      ['tire','Tires',garage.fields.tire,r=>r.tire??-1],
-      ['mode','Mode',[...competition.modes.map(item=>item[1]),'Career'],r=>r.mode==='career'?competition.modes.length:competition.modes.findIndex(item=>item[0]===(r.mode??'quick'))],
-      ['difficulty','Difficulty',competition.levels.map(item=>item.name),r=>r.difficulty??-1]
-    ];
-    const matching=records.filter(r=>filters.every(([key,,,get])=>!profileFilters[key]||get(r)===profileFilters[key]-1));
-    const races=records.filter(r=>r.mode!=='trial'&&!['Eliminated','DNF','Abandoned','Invalid'].includes(r.status));
-    const counts=garage.cars.map((_,index)=>races.filter(r=>(r.vehicle??0)===index).length);
-    const favorite=counts.some(Boolean)?garage.cars[counts.indexOf(Math.max(...counts))].name:'—';
-    const driven=driverProfile.meters;
-    const fastest=driverProfile.speed;
-    const stats=`<div class="profile-stats">
-      <span>Completed races <b>${races.length}</b></span><span>Wins <b>${races.filter(r=>r.place===1).length}</b></span>
-      <span>Podiums <b>${races.filter(r=>r.place<=3).length}</b></span><span>Favorite <b>${favorite}</b></span>
-      <span>Logged distance <b>${driven?(driven/1000).toFixed(2)+' km':'—'}</b></span><span>Top speed <b>${fastest?Math.round(fastest)+' km/h':'—'}</b></span>
-      </div>`;
-    const entries=trackData.courses.map(item=>{
-      const group=matching.filter(r=>(r.track??'whiteout')===item.id);
-      if(!group.length)return '';
-      const laps=group.flatMap(r=>r.times);
-      return '<h3>'+item.name+'</h3>'+(laps.length?`<p>Best lap · ${formatTime(Math.min(...laps))}</p>`:'')+
-        group.map(r=>`<div class="record"><strong>${formatTime(r.time)} · ${r.mode==='trial'?'Time Trial':'P'+r.place+'/'+r.field} · ${text(r.status??'Finished')} · ${r.times.length} recorded laps</strong>
-          <span>${vehicleLabel(r.vehicle,r.number)} · ${r.physics===PHYSICS_VERSION?'Build 13 race rules':
-            'Legacy · '+(r.physics?'Build '+String(r.physics).padStart(2,'0'):r.track?'Build 06':'Build 04–05')} · ${damageModel.modes[r.damageMode]??'Damage unrecorded'}</span>
-          <small>${gearLabel(r)} · ${weatherLabels[r.weather]??'Weather unrecorded'} · ${competition.levels[r.difficulty]?.name??'Difficulty unrecorded'} · ${competition.assistLabel(r.assists)}</small>
-          ${recordReplayActions(r)}
-          </div>`).join('');
-    }).join('');
-    return button('library','Replay Library','primary')+stats+'<div class="profile-filters">'+filters.map(([key,label,choices])=>select(label,'filter-'+key,['All',...choices],profileFilters[key])).join('')+
-      '</div>'+(entries||'<p>No records match these filters.</p>')+
-      (championships.length?'<h3>Championship history</h3>'+championships.map(item=>{
-        const table=competition.table(item);
-        return `<div class="record"><strong>${driverName(table[0].id)} won · ${table[0].score} pts</strong><span>You · P${table.findIndex(row=>row.id===0)+1} · ${competition.levels[item.difficulty].name}</span></div>`;
-      }).join(''):'')+back();
   }
   const gearLabel=r=>garage.fields.tire[r.tire]??'Tire unrecorded';
 
   let assistFrom='settings';
   function activeServiceBook(){
     return mode==='championship'&&serviceFrom!=='garage'&&series?.service?series.service:serviceBook;
-  }
-  function servicePage(){
-    const current=activeServiceBook().cars[garageSave.selected];
-    return `<div class="service-scroll"><p>${vehicleLabel(garageSave.selected,build().number)} · ${Math.round(current.health)}% structure</p>
-      <p>Repairs outside Career are free and apply immediately.</p>`+
-      Object.entries(careerRules.repairGroups).map(([group,keys])=>'<section><h3>'+
-        ({mechanical:'Mechanical',tires:'Tires',body:'Body and glass'})[group]+'</h3>'+
-        keys.map(key=>{
-          const health=Math.round((1-current.condition[key])*100);
-          return '<div class="career-repair-row"><span>'+damageModel.labels[key]+'</span><strong class="condition" data-condition="'+
-            (health<40?'critical':health<75?'warning':'good')+'">'+Math.ceil(health)+'%</strong>'+
-            (current.condition[key]>0?button('repair-'+key+'-component','Repair'):'')+'</div>';
-        }).join('')+'</section>').join('')+
-      '</div><footer class="service-footer">'+button('repair-mechanical','Mechanical')+button('repair-tires','Tires')+
-      button('repair-body','Bodywork')+button('repair-all','Full service','primary')+
-      button('back',serviceFrom==='garage'?'Back to Garage':'Back to Championship')+'</footer>';
   }
   function repairVehicle(group){
     const book=activeServiceBook();
@@ -984,20 +916,6 @@ import { createWinterRendering } from './winter-rendering.js';
     selectTrack(event.tracks[careerRound]);
     weatherMode=event.weather[careerRound];dayMode=course.day;syncEnvironment();
     startRace();
-  }
-  function academyPage(){
-    return '<p>Choose a lesson. Training progress is separate from race records and Career.</p><div class="academy-grid">'+
-      academyRules.lessons.map((lesson,i)=>`<article class="career-card"><h3>${lesson.title}</h3><p>${lesson.instructions}</p>
-        <p><strong>${lesson.goal}</strong></p>${button('lesson-'+i,academyProgress.done[i]?'Replay lesson':'Start lesson',i===0?'primary':'')}</article>`).join('')+
-      '</div>'+button('home','Main Menu');
-  }
-  function academyResult(){
-    const lesson=academyRules.lessons[academyRun.index];
-    const next=academyRun.index+1;
-    return '<h3>'+lesson.title+'</h3><p>'+lesson.goal+'</p>'+
-      row('Lesson time',formatTime(academyRun.time*1000))+
-      (next<academyRules.lessons.length?button('lesson-'+next,'Next lesson','primary'):'')+
-      button('lesson-'+academyRun.index,'Replay lesson')+button('academy-exit','Lesson list');
   }
   function startAcademy(index){
     if(!academyRules.lessons[index])return;
@@ -1506,43 +1424,6 @@ import { createWinterRendering } from './winter-rendering.js';
   const markers=$('#markers');
   const turnBox=$('#turn'),rev=$('#rev'),change=$('#change');
   const mapPoint=d=>course.mapPoint(course.center(d));
-  function navigation(){
-    const point=mapPoint(player.distance),ahead=mapPoint(player.distance+10);
-    const angle=Math.atan2(ahead[1]-point[1],ahead[0]-point[0])*180/Math.PI+90;
-    ui.mapDot.setAttribute('transform',`translate(${point}) rotate(${angle+player.yaw})`);
-    const start=mapPoint(0);
-    markers.firstChild.setAttribute('transform',`translate(${start})`);
-    racers.forEach((r,i)=>{
-      const marker=markers.children[i+1];
-      marker.style.display=r.retired||r.eliminatedAt!=null?'none':'';
-      marker.setAttribute('transform',`translate(${mapPoint(r.finished?0:r.distance)})`);
-    });
-    const finish=['practice','elimination'].includes(mode)?Infinity:raceLaps()*TRACK_LENGTH;
-    const usable=state==='racing'&&!player.crashed&&!player.finished&&!screen&&!academyRun&&!testActive&&
-      elapsed>=resetNoticeUntil&&!player.recoveryRequested;
-    const [first,next]=usable?notes.upcoming(course,player.distance,finish):[];
-    const visible=first&&first.gap<=150&&options.notesVisual;
-    const noteLabel=first?.hairpin?first.title:first?.type==='turn'?first.side+' '+first.number:first?.title;
-    const chain=visible&&next&&next.gap-first.gap<37?(' → '+(next.type==='turn'&&!next.hairpin?next.side+' '+next.number:next.title)):'';
-    setText(turnBox,visible?first.mark+' '+noteLabel+chain+' · '+Math.max(0,first.gap)+' m':'');
-    const moving=usable&&player.speed>6&&Math.abs(player.yaw)<90;
-    if(!moving||muted||!options.notesVoice)voice.stop();
-    if(moving&&first&&options.notesVoice&&!muted&&first.absolute>spokenNote+1&&first.gap>=2&&!voice.busy()){
-      const grade=(course.height(player.distance+course.ratio*5)-course.height(player.distance))/5;
-      if(first.gap<=notes.lead(first,player.speed,player.grip,grade,weatherNow.fog,options.notesTiming)){
-        if(voice.say(notes.call(first,next,options.notesDetail===1),options.notesVolume*options.master/10000,options.notesVoiceId)){
-          spokenNote=options.notesDetail&&next&&next.gap-first.gap<=37?next.absolute:first.absolute;
-          callingUntil=elapsed+1800;
-        }
-      }
-    }
-    if(player.rank!==lastRank){
-      const delta=lastRank-player.rank;
-      change.textContent=delta>0?'▲ '+delta:'▼ '+(-delta);
-      lastRank=player.rank;changeUntil=elapsed+1800;
-    }
-    if(elapsed>=changeUntil&&change.textContent)change.textContent='';
-  }
   function insideCar() {
     return sceneActive && !player?.crashed && renderedView === 'cockpit';
   }
@@ -1796,22 +1677,6 @@ import { createWinterRendering } from './winter-rendering.js';
       (mode==='career'?careerResults(careerReward):'')+order+laps;
     audio.event(podium?'podium':'finish');
     show('results');
-  }
-  function careerResults(reward){
-    const event=careerRules.events[careerEvent];
-    const objective=careerEvent===5?(reward?.place?reward.met?'Championship won':'Championship finished outside first place':'Championship still in progress'):
-      reward?.met?'Main objective met':'Main objective missed · Top '+event.place+' required';
-    return '<section class="event-result"><h3>Career result</h3>'+
-      row('Classification',reward?'Valid finish':player.retired?'Did not finish':'Invalid finish')+
-      (reward?row('Main objective',objective):'')+
-      '<h3>Reward breakdown</h3>'+
-      (reward?.breakdown.length?reward.breakdown.map(entry=>{
-        const sponsor=careerRules.sponsors.some(item=>item.name===entry.label);
-        const achievement=careerRules.achievements.some(item=>item[0]===entry.label);
-        return row((sponsor?'Sponsor · ':achievement?'Achievement · ':'')+entry.label,'+'+entry.xp+' XP · +'+entry.tc+' TC');
-      }).join(''):'<p>'+(reward?'No new rewards for this result.':'Only valid finishes earn rewards.')+'</p>')+
-      row('Total credited','+'+(reward?.xp??0)+' XP · +'+(reward?.tc??0)+' TC')+
-      row('Driver level',careerRules.level(career)+' · '+career.xp+' XP')+'</section>';
   }
 
   function laneOf(car) {
@@ -2429,67 +2294,6 @@ import { createWinterRendering } from './winter-rendering.js';
     }
     player.wiperAngle=player.wiperCycle?Math.sin(Math.PI*player.wiperCycle):0;
   }
-  const frostPoints=Array.from({length:105},(_,i)=>({
-    x:.15+Math.abs(Math.sin(i*12.713))*.9,
-    y:Math.abs(Math.sin(i*3.373+.53)),
-    r:Math.abs(Math.sin(i))
-  }));
-  function drawWindshield(){
-    const frost=player.frost??0;
-    const damage=player.damage?.glass??0;
-    if(frost<.018&&damage===0&&weatherNow.snow<.05)return;
-    // The glass slides away on screen as the driver turns their head.
-    const {yaw=0,pitch=0}=scene3D.viewState();
-    if(Math.abs(yaw)>.95)return;
-    const bottom=H*.52,top=H*.10;
-    ctx.save();
-    ctx.translate(-Math.tan(yaw)*H*.688,Math.tan(pitch)*H*.688);
-    ctx.beginPath();
-    ctx.moveTo(W*.28,top);ctx.lineTo(W*.97,top);
-    ctx.lineTo(W*1.02,bottom);ctx.lineTo(W*.18,bottom);ctx.closePath();ctx.clip();
-    if(frost>=.018){
-      const fog=ctx.createLinearGradient(0,top,0,bottom);
-      fog.addColorStop(0,`rgba(204,225,237,${frost*.12})`);
-      fog.addColorStop(.55,`rgba(198,218,229,${frost*.035})`);
-      fog.addColorStop(1,`rgba(218,237,243,${frost*.17})`);
-      ctx.fillStyle=fog;ctx.fillRect(0,top,W,bottom-top);
-      const count=Math.round(frost*[20,45,84][options.snow]);
-      const wipe=player.wiperAngle??0;
-      ctx.fillStyle='rgba(240,249,255,.62)';
-      for(let i=0;i<count;i++){
-        const p=frostPoints[i],x=p.x*W,y=top+p.y*(bottom-top);
-        if(wipe>.02){
-          const dx=x-W*.32,dy=bottom-y;
-          if(dx*dx+dy*dy<H*H*.2209){
-            const angle=Math.atan2(dy,dx);
-            if(angle>0&&angle<wipe*1.7)continue;
-          }
-        }
-        ctx.beginPath();ctx.arc(x,y,1+p.r*(1+frost*2),0,TAU);ctx.fill();
-      }
-    }
-    if(!reducedMotion()&&weatherNow.snow>.15){
-      ctx.fillStyle='rgba(231,248,255,.42)';
-      const splashes=Math.round(weatherNow.snow*12*(options.snow+1)/3);
-      for(let i=0;i<splashes;i++){
-        const age=((elapsed+761*i)%1920)/1920;
-        if(age>.14)continue;
-        ctx.beginPath();ctx.arc(W*(.22+.76*Math.abs(Math.sin(i*6.37))),top+(bottom-top)*Math.abs(Math.cos(i*2.5)),
-          2.3*(1-age*4),0,TAU);ctx.fill();
-      }
-    }
-    if(damage>.08){
-      const x=W*.58,y=top+(bottom-top)*.68;
-      ctx.strokeStyle=`rgba(214,235,248,${Math.min(.83,damage*2)})`;ctx.lineWidth=1.2;
-      for(let i=0;i<Math.round(4+damage*6);i++){
-        const a=i*1.94,reach=H*(.03+damage*.12)*(1+(i%3)*.28);
-        ctx.beginPath();ctx.moveTo(x,y);
-        ctx.lineTo(x+Math.cos(a)*reach*.47,y+Math.sin(a)*reach*.47);
-        ctx.lineTo(x+Math.cos(a+.18)*reach,y+Math.sin(a+.18)*reach);ctx.stroke();
-      }
-    }
-    ctx.restore();
-  }
 
   function playerRivalContact(rival,before,dt){
     if(!liveCar(player)||player.finished||rival.retired)return;
@@ -2799,468 +2603,26 @@ import { createWinterRendering } from './winter-rendering.js';
   function setText(node,value){
     if(node.textContent!==String(value))node.textContent=value;
   }
-  function splitAt(car,gate,time){
-    const entry=splitGrid[gate]??=new Map();
-    entry.set(car.id,time);
-  }
-  function gapAt(a,b,source=false){
-    if(a.finishTime!=null&&b.finishTime!=null&&!a.estimatedFinish&&!b.estimatedFinish)return source?{label:'Finish line',time:a.finishTime-b.finishTime}:a.finishTime-b.finishTime;
-    for(let gate=Math.min(a.nextGate,b.nextGate)-1;gate>0;gate--){
-      const times=splitGrid[gate];
-      if(times?.has(a.id)&&times.has(b.id)){
-        const label='Lap '+Math.ceil(gate/GATES_PER_LAP)+' · CP '+((gate-1)%GATES_PER_LAP+1);
-        return source?{label,time:times.get(a.id)-times.get(b.id)}:times.get(a.id)-times.get(b.id);
-      }
-    }
-    return null;
-  }
-  const gapText=gap=>gap===null?'—':(gap<0?'−':'+')+(Math.abs(gap)/1000).toFixed(1)+' s';
-  function liveStandings(){
-    const order=ranking(),leader=order[0];
-    const rows=order.map((car,i)=>{
-      const lap=Math.floor((car.nextGate-1)/GATES_PER_LAP);
-      const leaderLap=Math.floor((leader.nextGate-1)/GATES_PER_LAP);
-      const best=car===player?Math.min(...lapTimes):Math.min(...car.laps);
-      const pace=car===player?lapSectors:car.splits.map((t,j)=>t-(car.splits[j-1]??0));
-      const reference=gapAt(car,leader,true);
-      const status=car.eliminatedAt!=null?'Eliminated':car.retired?'Retired':car.crashed?'Recovery':car.finished?'Finished':'Racing';
-      return '<div class="race-standing"><strong>'+String(i+1)+'. '+driverName(car.id)+'</strong><b>'+
-        (car===leader?'Leader':leaderLap>lap?'−'+(leaderLap-lap)+' lap'+(leaderLap-lap===1?'':'s'):reference?gapText(reference.time)+' · '+reference.label:'—')+
-        '</b><span>'+status+(car.adjustedTime>0?' · '+gapText(car.adjustedTime)+' penalty':'')+'</span><span>Best '+
-        (Number.isFinite(best)?formatTime(best):'—')+' · Sectors '+(pace.map(formatTime).join(' / ')||'—')+'</span></div>';
-    });
-    return '<p>Reference driver · '+driverName(leader.id)+'. Each gap shows the latest shared checkpoint or finish line.</p>'+rows.join('');
-  }
-  function comparisonPanels(){
-    const lap=player.finished?(lapTimes.at(-1)||0):elapsed-lapStarted;
-    const sector=sectorMarks.length+1;
-    const delta=ghost&&lapValid&&!legacyGhost?competition.sampleAt(ghost.samples,player.distance,1):null;
-    const liveDelta=delta?lap-delta[0]:null;
-    const signed=ms=>(ms<0?'−':'+')+(Math.abs(ms)/1000).toFixed(2)+' s';
-    const cells=[];
-    const panel=(label,value)=>cells.push([label,value]);
-
-    if(mode==='practice'){
-      panel('Steering',(player.steer*100).toFixed(0)+'%');
-      panel('Slip angle',(player.slip*180/Math.PI).toFixed(1)+'°');
-      panel('Grip',player.grip.toFixed(2));
-      panel('Distance',(sessionDistance/1000).toFixed(2)+' km');
-    }else{
-      panel('Lap time',formatTime(lap))+panel('Sector '+Math.min(3,sector),
-        ((lap-(sectorMarks.at(-1)??0))/1000).toFixed(2)+' s');
-      if(mode==='trial')panel(lapValid?'Best lap Δ':'Lap invalid',
-        !lapValid?'Restart to retry':legacyGhost?'Legacy ghost · reference only':liveDelta==null?'No ghost':signed(liveDelta));
-      if(mode==='elimination'){
-        panel('Next cut',Math.ceil(Math.max(0,eliminationAt-elapsed)/1000)+' s');
-        panel('Active',racers.filter(liveCar).length+Number(liveCar(player)));
-      }
-      if(mode==='championship')panel('Championship','Round '+(series.rounds.length+1)+' / 5');
-      if(mode==='career'&&careerEvent===5)panel('Career championship','Round '+(careerRound+1)+' / 5');
-      if(['quick','championship','career'].includes(mode)){
-        const order=ranking(),index=order.indexOf(player);
-        const gap=other=>other?driverName(other.id)+' · '+gapText(gapAt(other,player)):'—';
-        panel('Ahead',gap(order[index-1]));
-        panel('Behind',gap(order[index+1]));
-      }
-      if(penalty)panel('Penalty','+'+(penalty/1000).toFixed(1)+' s');
-      if(raceAssists.manual)panel('Transmission','Manual');
-    }
-    const target=$('#race-detail');
-    const layout=cells.map(([label])=>label).join('|');
-    if(target.dataset.layout!==layout){
-      target.dataset.layout=layout;
-      target.innerHTML=cells.map(([label])=>`<div><small>${label}</small><strong></strong></div>`).join('');
-    }
-    cells.forEach(([,value],i)=>setText(target.children[i].lastElementChild,value));
-  }
   function ghostPose(){
     if(!ghost||mode!=='trial'||state!=='racing')return null;
     const sample=competition.sampleAt(ghost.samples,elapsed-lapStarted);
     return sample&&elapsed-lapStarted<=ghost.time?{distance:sample[1],lane:sample[2],yaw:sample[3]}:null;
   }
   let shownRevs=-1;
-  function updateHUD() {
-    const speed = Math.abs(player.speed);
-    player.surface=surfaceNow(player.distance,player.x);
-    setText(ui.speed,String(Math.round(speed*(options.units==="MPH"?.621371:1))).padStart(3,'0'));
-    const rpm=physics.rpm(player);setText(rev,rpm+' RPM');if(shownRevs!==rpm){shownRevs=rpm;ui.speedFill.style.width=rpm/80+'%';}
-    setText(ui.gear,player.gear < 0 ? 'R' : player.gear || 'N');
-    setText(ui.surface,trackData.surfaces[player.surface].toUpperCase());
-    const concerns=Object.entries(player.damage??{}).filter(([key,value])=>['engine','brakes','steering','tires','suspension','transmission'].includes(key)&&value>.38);
-    setText($('#damage-status'),concerns.length?concerns.map(([key])=>damageModel.labels[key]).join(' · '):'');
-    syncTowOffer();
-    setText($('#weather-status'),weatherNow.name);
-    setText(ui.lap,mode==='quick'||mode==='career'?Math.min(TOTAL_LAPS,player.lap):player.lap);
-    setText(ui.position,player.rank); setText(ui.time,formatTime((player.finishedAt??elapsed)+penalty));
-    if (ui.health.value !== player.health || !ui.healthValue.textContent) {
-      ui.health.value = player.health;
-      ui.health.dataset.level = player.health <= 25 ? 'critical' : player.health <= 55 ? 'low' : 'good';
-      setText(ui.healthValue,Math.ceil(player.health) + '%');
-    }
-    setText(ui.best,lapTimes?.length ? formatTime(Math.min(...lapTimes)) : '--:--.---');
-    navigation();
-    comparisonPanels();
-    if(testRun)updateTestHUD();
-  }
-  function updateTestHUD(){
-    const strip=$('#vehicle-test'),run=testRun;
-    if(strip.hidden)return;
-    if(!strip.dataset.ready){
-      $('#test-summary').innerHTML=['0–100','100–0','Peak','Yaw','Grip','Drift'].map(label=>
-        '<div><dt>'+label+'</dt><dd>—</dd></div>').join('');
-      $('#test-wheels').innerHTML=['FL','FR','RL','RR'].map(label=>'<div><b>'+label+'</b><span>—</span></div>').join('');
-      strip.dataset.ready='1';
-    }
-    const mode=raceAssists.manual?'Manual':'Automatic';
-    setText($('#test-condition'),course.name+' · '+(testSurface?trackData.surfaces[testSurface]:'Natural track')+' · '+weatherNow.name+' · '+mode+' · '+player.tire.name);
-    const readings=[run.acceleration===null?'Start from rest':(run.acceleration/1000).toFixed(2)+' s',
-      run.stop===null?'Brake from ≥100':run.stop.toFixed(1)+' m',Math.round(run.peak)+' km/h',
-      Math.round(player.yawRate*180/Math.PI)+'°/s',player.grip.toFixed(2),(player.slip*180/Math.PI).toFixed(1)+'°'];
-    $('#test-summary').querySelectorAll('dd').forEach((cell,i)=>setText(cell,readings[i]));
-    const snapshots=[run.accelerationConditions&&'Launch · '+run.accelerationConditions,run.stopConditions&&'Stop · '+run.stopConditions].filter(Boolean);
-    setText($('#test-result-conditions'),snapshots.join(' | '));
-    $('#test-wheels').querySelectorAll('span').forEach((cell,i)=>{
-      const wheel=player.wheels?.[i];
-      setText(cell,wheel?Math.round(wheel.slip*100)+'% · '+Math.round(wheel.compression*1000)+' mm'+
-        (wheel.contact<.35?' · Unloaded':''):'—');
-    });
-  }
 
   function formatTime(ms) {
     const m = Math.floor(ms / 60000); const s = Math.floor(ms / 1000) % 60; const x = Math.floor(ms % 1000);
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(x).padStart(3, '0')}`;
   }
 
-  function drawMountainLayer(baseY, color, scale, offset) {
-    const points=[];
-    const shift=offset*170;
-    for (let x=-24;x<=W+24;x+=9) {
-      const sample=(x+shift)*.007;
-      const ridge=Math.abs(Math.sin(sample)+.30*Math.sin(sample*2.83+1.4));
-      const crags=Math.sin(sample*14.1)*7+Math.sin(sample*22.4+.7)*4;
-      points.push([x,baseY-(22+ridge*84+crags)*scale]);
-    }
-    ctx.fillStyle=color;
-    ctx.beginPath();ctx.moveTo(-24,H);
-    for(const [x,y] of points)ctx.lineTo(x,y);
-    ctx.lineTo(W+24,H);ctx.closePath();ctx.fill();
-    ctx.fillStyle='rgba(232,244,251,.36)';
-    ctx.beginPath();
-    for(const [i,[x,y]] of points.entries()) if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-    for(let i=points.length-1;i>=0;i--){
-      const [x,y]=points[i];
-      ctx.lineTo(x,y+(baseY-y)*(.18+Math.sin(x*.041+shift*.16)*.10));
-    }
-    ctx.closePath();ctx.fill();
-  }
 
-  function drawTree(x, y, size, shade = '#18383b') {
-    ctx.fillStyle = '#442f25'; ctx.fillRect(x - size * .05, y - size * .18, size * .1, size * .25);
-    ctx.fillStyle = shade;
-    for (let j = 0; j < 3; j++) {
-      const yy = y - size * (.28 + j * .25), ww = size * (.42 - j * .07);
-      ctx.beginPath(); ctx.moveTo(x, yy - size * .38); ctx.lineTo(x - ww, yy + size * .25); ctx.lineTo(x + ww, yy + size * .25); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(240,250,250,.48)'; ctx.lineWidth = Math.max(1, size * .025); ctx.beginPath(); ctx.moveTo(x, yy - size * .34); ctx.lineTo(x + ww * .62, yy + size * .17); ctx.stroke();
-    }
-  }
 
   let previewAtlas, previewKey;
   // Without 3D, rivals use sprites drawn from the same garage cars they race.
   const rivalAtlases=[];
-  function drawCar(x, y, scale, livery, yaw, ice = true, selected=null) {
-    const key=selected&&JSON.stringify(selected);
-    if(key&&key!==previewKey){
-      previewAtlas=createRallyFleet(false,selected)[0];
-      previewKey=key;
-    }
-    const atlas = key ? previewAtlas : rivalAtlases[livery]??=createRallyFleet(false,competition.opponentVehicle(livery-1))[0];
-    const angle = Math.max(-CAR_MAX_ANGLE, Math.min(CAR_MAX_ANGLE, yaw));
-    const frame = Math.round((angle + CAR_MAX_ANGLE) / CAR_FRAME_STEP);
-    const pixelScale = scale * .62;
-    const width = CAR_FRAME_WIDTH * pixelScale;
-    const height = CAR_FRAME_HEIGHT * pixelScale;
-    const groundRow = 183;
-    const shadowWidth = 50 * scale;
-    if (ice) winter.reflection(ctx, atlas, frame, x, y, width, height, player.distance, groundRow);
-    winter.contact(ctx, x - 25 * scale, y + 4 * scale, 69 * scale, 15 * scale, .25);
-    winter.contact(ctx, x, y - 2 * scale, shadowWidth, 10 * scale, .60);
-    ctx.drawImage(atlas, frame * CAR_FRAME_WIDTH, 0, CAR_FRAME_WIDTH, CAR_FRAME_HEIGHT,
-      x - width / 2, y - groundRow * pixelScale, width, height);
-  }
 
-  function drawFlatbed({x,y,scale}, job) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-    winter.contact(ctx,0,0,55,13,.45);
-    ctx.transform(1,0,-Math.sin(job.truck.yaw-course.heading(job.distance))*.46,1,0,0);
-    ctx.fillStyle = '#17212a';
-    ctx.fillRect(-51,-16,14,26);
-    ctx.fillRect(37,-16,14,26);
-    ctx.fillStyle = '#1a4292';
-    ctx.fillRect(-29,-80,58,46);
-    ctx.fillStyle = '#5f8593';
-    ctx.fillRect(-22,-73,44,18);
-    ctx.fillStyle = '#929ea9';
-    ctx.beginPath();
-    ctx.moveTo(-30,-38); ctx.lineTo(30,-38);
-    ctx.lineTo(49,-16); ctx.lineTo(-49,-16);
-    ctx.fill();
-    ctx.fillStyle = '#d7f740';
-    ctx.fillRect(-50,-15,100,10);
-    ctx.fillStyle = '#e93631';
-    ctx.fillRect(-45,-14,12,6); ctx.fillRect(33,-14,12,6);
-    if (job.reversing) {
-      ctx.fillStyle = '#eefaff';
-      ctx.fillRect(-31,-14,8,5); ctx.fillRect(23,-14,8,5);
-    }
-    if (reducedMotion() || Math.floor(elapsed / 155) % 2 === 0) {
-      ctx.fillStyle = '#ffbe3b';
-      ctx.fillRect(-15,-85,30,6);
-    }
-    ctx.restore();
-  }
 
-  function render(dt, mode) {
-    ctx.save();
-    const motion = !reducedMotion() && options.shake;
-    const speedFraction = Math.abs(player.speed)/MAX_SPEED;
-    const sx = motion ? (Math.random() - .5) * shake*.58*options.shakeStrength/100 : 0;
-    const sy = motion ? (Math.random() - .5) * shake*.58*options.shakeStrength/100 : 0;
-    ctx.translate(sx, sy);
-    winter.sky(ctx, W, H, player.distance);
-    const sky=trackData.daylight[dayMode].sky;
-    const gradient=ctx.createLinearGradient(0,0,0,H*.62);
-    sky.forEach((color,index)=>gradient.addColorStop(index/2,color));
-    ctx.globalAlpha=.72;
-    ctx.fillStyle=gradient;
-    ctx.fillRect(0,0,W,H*.64);
-    ctx.globalAlpha=1;
-    const progress = (player?.distance || 0) / 900;
-    const framing = mode === 'hood' ? [.41,.88,780,.98,0,1] : mode === 'closer' ?
-      [.43,.74,865,.86,1.38,0] : [.46,.58,950,.84,1,0];
-    const ease = motion ? 1-Math.exp(-10*dt) : 1;
-    for (const [i,key] of ['horizon','width','reach','carY','scale','hood'].entries()) {
-      canvasCamera[key] += (framing[i]-canvasCamera[key])*ease;
-    }
-    const horizon = H * (canvasCamera.horizon + trackHill(player.distance)*.035);
-    drawMountainLayer(horizon-H*.065, '#a6bbc9', 1.2, progress * .08);
-    drawMountainLayer(horizon+H*.028, '#62859b', .82, progress * .13);
-    const roadBottom = W * (canvasCamera.width + (motion ? speedFraction*.045 : 0));
-    const roadTop = W * .035;
-    const curveNow = trackCurve(player?.distance || 0);
-    const roadCenterBottom = W / 2 - (player?.x || 0) * roadBottom * .42;
 
-    const snowLight = ctx.createLinearGradient(0, horizon, W * .8, H);
-    snowLight.addColorStop(0, '#a9c1d5');
-    snowLight.addColorStop(.48, '#e6eff7');
-    snowLight.addColorStop(1, '#f0edeb');
-    ctx.fillStyle = snowLight;
-    ctx.fillRect(-16, horizon, W + 32, H - horizon + 16);
-    const bands = 48;
-    const rows = Array.from({length: bands + 1}, (_, i) => {
-      const depth = Math.pow(i / bands, 1.78);
-      const x = roadCenterBottom + curveNow * Math.pow(1 - depth, 3) * W * .22;
-      return { x, y: horizon + depth * (H - horizon + 10), width: roadTop + depth * (roadBottom - roadTop), depth };
-    });
-    winter.road(ctx, rows, player.distance);
-    for(let i=1;i<rows.length;i++){
-      const a=rows[i-1],b=rows[i];
-      const d=player.distance+(1-b.depth)*canvasCamera.reach;
-      const material=surfaceNow(d,0);
-      const tint={ice:'#367996',loose:'#f0f6fa',offroad:'#e9eff5',gravel:'#8a745f',wood:'#997252',asphalt:'#344754'}[material];
-      if(!tint&&!roadState.cover)continue;
-      ctx.fillStyle=tint??'#eff6fc';
-      ctx.globalAlpha=tint?.38:roadState.cover*.50;
-      ctx.beginPath();
-      ctx.moveTo(a.x-a.width*.47,a.y);ctx.lineTo(a.x+a.width*.47,a.y);
-      ctx.lineTo(b.x+b.width*.47,b.y);ctx.lineTo(b.x-b.width*.47,b.y);
-      ctx.fill();
-    }
-    ctx.globalAlpha=1;
-    for (const sign of [-1, 1]) {
-      ctx.fillStyle = 'rgba(246,251,255,.66)';
-      ctx.beginPath();
-      rows.forEach((row,i) => {
-        const edge = row.x + sign * row.width * (.49 + Math.sin(i * .72 + progress) * .005);
-        if (i === 0) ctx.moveTo(edge,row.y);
-        else ctx.lineTo(edge,row.y);
-      });
-      for (let i = rows.length - 1; i >= 0; i--) {
-        const row = rows[i];
-        ctx.lineTo(row.x + sign * row.width * .54,row.y);
-      }
-      ctx.fill();
-    }
-
-    const projectRoadside=(gap,lane)=>{
-      const p=1-gap/canvasCamera.reach;
-      const depth=Math.pow(p,1.65);
-      const rw=roadTop+depth*(roadBottom-roadTop);
-      const cx=roadCenterBottom+curveNow*(1-p)*(1-p)*W*.2;
-      return {x:cx+lane*rw*.42,y:horizon+depth*(H*canvasCamera.carY-horizon),p};
-    };
-    if(testActive)for(const [distance,label] of testing.boards){
-      const gap=courseGap(distance*course.ratio,player.distance);
-      if(gap<0||gap>canvasCamera.reach)continue;
-      const p=projectRoadside(gap,course.width(distance*course.ratio)/5+.24),size=7+p.p*7;
-      ctx.font='700 '+size+'px system-ui';
-      const w=ctx.measureText(label).width+8;
-      ctx.fillStyle=label==='ACCEL'?'#c8ed54':'#ffbd65';
-      ctx.fillRect(p.x,p.y-size*2,w,size+6);
-      ctx.fillStyle='#12222d';ctx.fillText(label,p.x+4,p.y-size+3);
-    }
-    for(let i=1;i<guidance.length;i++){
-      const a=guidance[i-1],b=guidance[i];
-      const p=projectRoadside(courseGap(a.d,player.distance),a.lane),q=projectRoadside(courseGap(b.d,player.distance),b.lane);
-      if(p.p<=0||p.p>=1||q.p<=0||q.p>=1)continue;
-      ctx.strokeStyle=a.color;
-      ctx.lineWidth=1+p.p*5;
-      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
-    }
-    for(const side of [-1,1]) {
-      const points=Array.from({length:18},(_,i)=>projectRoadside(canvasCamera.reach*(.99-i*.058),side*courseBoundary(player.distance)/5));
-      for(const [i,p] of points.entries()){
-        const h=2+p.p*19;
-        ctx.strokeStyle='#6f5844';
-        ctx.lineWidth=1+p.p*2.7;
-        ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x,p.y-h);ctx.stroke();
-        if(i){
-          const q=points[i-1],qh=2+q.p*19;
-          for(const rail of [.42,.79]){
-            ctx.beginPath();ctx.moveTo(q.x,q.y-qh*rail);ctx.lineTo(p.x,p.y-h*rail);ctx.stroke();
-          }
-        }
-      }
-    }
-    const nearbyTrees=fallbackTrees.map(tree=>({...tree,gap:courseGap(tree.fraction*TRACK_LENGTH,player.distance)}))
-      .filter(tree=>tree.gap>0 && tree.gap<canvasCamera.reach).sort((a,b)=>b.gap-a.gap);
-    for (const [i,tree] of nearbyTrees.entries()) {
-      const {x,y,p}=projectRoadside(tree.gap,tree.lane);
-      const side=Math.sign(tree.lane);
-      const size = 11 + p * 92;
-      winter.contact(ctx, x - size * .26, y, size * .72, size * .14, .31);
-      if (!reducedMotion() && p > .62 && player.speed > 100) {
-        const smear = (player.speed - 100) / 135 * p * 12;
-        ctx.globalAlpha = .16;
-        drawTree(x - side * smear, y - smear * .66, size * .97, '#456778');
-        ctx.globalAlpha = .30;
-        drawTree(x - side * smear * .48, y - smear * .28, size * .99, '#315362');
-        ctx.globalAlpha = 1;
-      }
-      drawTree(x, y, size, i % 3 ? '#193b44' : '#2b515c');
-    }
-    winter.atmosphere(ctx, W, H, horizon);
-
-    function projectCar(car) {
-      const p = Math.max(0, 1 - courseGap(car.distance,player.distance) / canvasCamera.reach);
-      const py = horizon + Math.pow(p, 1.65) * (H * canvasCamera.carY - horizon);
-      const rw = roadTop + Math.pow(p, 1.65) * (roadBottom - roadTop);
-      const cx = roadCenterBottom + curveNow * (1-p) * (1-p) * W * .2;
-      return { x: cx + laneOf(car) * rw * .42, y: py, scale: .16 + p * .66 };
-    }
-    const roadCars = racers.filter(r => !r.retired && !r.finished && r.eliminatedAt==null);
-    if (recovery?.truck && recovery.phase!=='dispatch') roadCars.push(recovery);
-    const visibleCars = roadCars.filter(car => {
-      const gap = courseGap(car.distance,player.distance);
-      return gap > (car === recovery ? -145 : car.crashed ? -85 : 10) && gap < canvasCamera.reach;
-    }).sort((a,b) => b.distance-a.distance);
-
-    const replay=ghostPose();
-    if(replay&&courseGap(replay.distance,player.distance)>5&&courseGap(replay.distance,player.distance)<canvasCamera.reach){
-      const position=projectCar(replay);
-      ctx.globalAlpha=.37;
-      drawCar(position.x,position.y,position.scale,0,replay.yaw,false,player.vehicle);
-      ctx.globalAlpha=1;
-    }
-    visibleCars.forEach(car => {
-      const { x, y, scale } = projectCar(car);
-      if (car === recovery) {
-        drawFlatbed({x,y,scale},car);
-        const projectPoint=point=>projectCar(recoveryProjection(point,car.distance));
-        if(car.cable){
-          const from=projectPoint(winch.offset(car.truck,0,-winch.truckSize.long));
-          const to=projectPoint(winch.offset(car.wreck,0,car.plan.end*car.size.long));
-          ctx.strokeStyle='#dfd9c4';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(from.x,from.y-20*from.scale);
-          ctx.lineTo(to.x,to.y-12*to.scale);ctx.stroke();
-        }
-        if(car.worker){
-          const worker=projectPoint(car.worker);
-          const scale=worker.scale, stride=Math.sin(car.walked*5.7)*4;
-          ctx.save();ctx.translate(worker.x,worker.y);ctx.scale(scale,scale);
-          ctx.fillStyle='#182d47';ctx.fillRect(-6,-21,5,21+stride);ctx.fillRect(1,-21,5,21-stride);
-          ctx.fillStyle='#ffa544';ctx.fillRect(-8,-42,16,23);
-          ctx.fillStyle='#dfff70';ctx.fillRect(-6,-52,12,10);ctx.restore();
-        }
-        return;
-      }
-      const yaw = car.crashed ? (car.crashLane < 0 ? -23 : 23)
-        : car.yaw??0;
-      drawCar(x, y, scale, car.livery, yaw, Math.abs(car.lane) < .87);
-    });
-
-    if (!player.retired && canvasCamera.scale>.12) {
-      const yaw = state === 'menu' ? 18 : player.yaw;
-      const offset = player.crashed ? 0 : keys.left ? -3 : keys.right ? 3 : 0;
-      drawCar(W / 2 + offset, H * canvasCamera.carY, canvasCamera.scale*Math.max(.82, Math.min(1.18, W / 1050)),
-        player.livery, yaw, Math.abs(player.x) < .87,player.vehicle);
-    }
-    if (canvasCamera.hood > .01) {
-      const top = H*(1-.137*canvasCamera.hood);
-      const middle = W*.5+player.steer*W*.025;
-      const hood = ctx.createLinearGradient(0,top,0,H);
-      hood.addColorStop(0,player.vehicle.build.paint);
-      hood.addColorStop(1,'#385664');
-      ctx.fillStyle = hood;
-      ctx.beginPath();
-      ctx.moveTo(middle-W*.23,top+H*.025);
-      ctx.lineTo(middle-W*.11,top);
-      ctx.lineTo(middle+W*.11,top);
-      ctx.lineTo(middle+W*.23,top+H*.025);
-      ctx.lineTo(middle+W*.43,H);
-      ctx.lineTo(middle-W*.43,H);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = player.vehicle.build.accent;
-      ctx.fillRect(middle-W*.026,top+H*.02,W*.052,H*.12*canvasCamera.hood);
-    }
-
-    drawWeather();
-    if(dayMode===3){
-      ctx.fillStyle='rgba(4,10,29,.73)';
-      ctx.fillRect(-12,0,W+24,H);
-      ctx.globalCompositeOperation='screen';
-      const beam=ctx.createRadialGradient(W/2,H*.68,4,W/2,H*.68,H*.48);
-      beam.addColorStop(0,'rgba(255,236,198,.33)');
-      beam.addColorStop(1,'rgba(175,201,232,0)');
-      ctx.fillStyle=beam;
-      ctx.fillRect(W*.13,H*.45,W*.74,H*.55);
-      ctx.globalCompositeOperation='source-over';
-    }
-    ctx.restore();
-  }
-
-  function drawWeather(interior = false) {
-    if (!interior) {
-      for (const particle of powder) {
-        const life = particle.age / particle.life;
-        ctx.fillStyle = `rgba(231,246,255,${.43 * (1 - life)})`;
-        ctx.beginPath();
-        ctx.ellipse(particle.x, particle.y, particle.size * (1 + life * 1.9), particle.size * (1 + life), 0, 0, TAU);
-        ctx.fill();
-      }
-      for (const flake of snow.slice(0,Math.round([36,85,150][options.snow]*weatherNow.snow))) {
-        const stretch = reducedMotion() ? 1 : 1 + (Math.abs(player.speed) * flake.depth / 67);
-        ctx.fillStyle = `rgba(248,252,255,${.33 + flake.depth * .49})`;
-        ctx.beginPath();
-        ctx.ellipse(flake.x, flake.y, flake.s * .62, flake.s * stretch, -.18 - player.yaw * .009, 0, TAU);
-        ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1;
-    winter.grade(ctx, W, H);
-    if (flash > 0&&!reducedMotion()) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0,0,W,H); }
-  }
 
   function tuneResolution(now,period){
     if(!options.adaptive){
