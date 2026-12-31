@@ -1069,6 +1069,12 @@ import { createHud } from './game-hud.js';
     interior: 85,
     chaseDistance: 1,
     lookReturn: 100,
+    // Cockpit: field of view in degrees, seat height and fore-aft in centimetres, the wheel and arms, head movement.
+    cockpitFov: 72,
+    seatHeight: 0,
+    seatForward: 0,
+    cockpitArms: true,
+    headMotion: 50,
     mute: false,
     shake: true,
     fps: false,
@@ -1180,6 +1186,10 @@ import { createHud } from './game-hud.js';
     steer: [50, 150],
     look: [50, 150],
     lookReturn: [50, 200],
+    cockpitFov: [60, 100],
+    seatHeight: [-10, 10],
+    seatForward: [-10, 10],
+    headMotion: [0, 100],
     padDead: [0, 45],
     padSteer: [50, 150],
     touchMode: [0, 2],
@@ -1885,10 +1895,10 @@ import { createHud } from './game-hud.js';
       `<select data-option="${id}">${choices.map((x, i) => `<option value="${i}" ${i === value ? 'selected' : ''}>${x}</option>`).join('')}</select>`
     );
   }
-  const range = (name, k, min = 0, max = 100) =>
+  const range = (name, k, min = 0, max = 100, unit = '%', step = 5) =>
     row(
       name,
-      `<span><input data-range="${k}" type="range" min="${min}" max="${max}" step="5" value="${options[k]}"><output>${options[k]}%</output></span>`
+      `<span><input data-range="${k}" data-unit="${unit}" type="range" min="${min}" max="${max}" step="${step}" value="${options[k]}"><output>${options[k]}${unit}</output></span>`
     );
   const toggle = (name, k) => row(name, `<input type="checkbox" data-toggle="${k}" ${options[k] ? 'checked' : ''}>`);
   function controls(edit) {
@@ -2747,7 +2757,7 @@ import { createHud } from './game-hud.js';
     const { range, toggle } = t.dataset;
     if (range) {
       options[range] = Number(t.value);
-      t.nextElementSibling.textContent = t.value + '%';
+      t.nextElementSibling.textContent = t.value + (t.dataset.unit ?? '%');
     } else if (toggle) {
       options[toggle] = t.checked;
       if (toggle.startsWith('fx_')) {
@@ -2965,6 +2975,9 @@ import { createHud } from './game-hud.js';
     player.wiperCycle = 0;
     player.wiperPending = 0;
     player.frost = 0;
+    player.dirt = 0;
+    player.rain = 0;
+    player.dirtKind = 'slush';
     player.recoveryRequested = false;
     raceAssists = { ...assistance };
     racers = newGrid();
@@ -4143,8 +4156,27 @@ import { createHud } from './game-hud.js';
     if (!player || state !== 'racing') return;
     const speed = Math.abs(player.speed);
     player.frost = Math.min(1, player.frost + weatherNow.snow * (0.013 + speed * 0.000085 + weatherNow.wind * 0.0013) * dt);
+    // Spray on the glass: slush (or mud, on a muddy surface) thrown up driving off the road at speed or close behind
+    // another car; rain beads up when the weather brings it.
+    const samples = player.roadSample ?? [];
+    const off = samples.some(sample => sample.surface === 'offroad');
+    if (samples.some(sample => sample.surface === 'mud')) player.dirtKind = 'mud';
+    else if (off) player.dirtKind = 'slush';
+    const ahead = racers.some(
+      rival =>
+        rival !== player &&
+        !rival.retired &&
+        Math.abs(rival.speed) > 40 &&
+        rival.distance > player.distance &&
+        (rival.distance - player.distance) / course.ratio < 28 &&
+        Math.abs(rival.x - player.x) < 0.45
+    );
+    const spray = (off && speed > 30 ? speed * 0.0011 : 0) + (ahead && speed > 40 ? 0.06 : 0);
+    player.dirt = Math.min(1, (player.dirt ?? 0) + spray * dt);
+    player.rain = Math.min(1, (player.rain ?? 0) + (weatherNow.rain ?? 0) * (0.08 + speed * 0.0006) * dt);
     const mode = options.wipers;
-    if (!player.wiperCycle && (player.wiperPending > 0 || (mode === 1 && player.frost > 0.18))) {
+    const dirty = player.frost > 0.18 || (player.dirt ?? 0) > 0.22 || (player.rain ?? 0) > 0.2;
+    if (!player.wiperCycle && (player.wiperPending > 0 || (mode === 1 && dirty))) {
       player.wiperPending = Math.max(0, player.wiperPending - 1);
       player.wiperCycle = 0.0001;
       if (insideCar()) audio.mechanical('wiper');
@@ -4152,7 +4184,12 @@ import { createHud } from './game-hud.js';
     if (player.wiperCycle) {
       const previous = player.wiperCycle;
       player.wiperCycle += dt * (weatherNow.snow > 0.65 ? 1.25 : 0.94);
-      if (previous < 0.48 && player.wiperCycle >= 0.48) player.frost *= 0.19;
+      if (previous < 0.48 && player.wiperCycle >= 0.48) {
+        player.frost *= 0.19;
+        // Rain clears; slush and mud only smear away over a few wipes.
+        player.rain = (player.rain ?? 0) * 0.08;
+        player.dirt = (player.dirt ?? 0) * 0.55;
+      }
       if (player.wiperCycle >= 1) player.wiperCycle = 0;
     }
     player.wiperAngle = player.wiperCycle ? Math.sin(Math.PI * player.wiperCycle) : 0;
@@ -4849,7 +4886,12 @@ import { createHud } from './game-hud.js';
     }
     if (sceneActive) {
       const glassDirty =
-        insideCar() && ((player.frost ?? 0) >= 0.018 || (player.damage?.glass ?? 0) > 0 || (!reducedMotion() && weatherNow.snow > 0.15));
+        insideCar() &&
+        ((player.frost ?? 0) >= 0.018 ||
+          (player.dirt ?? 0) >= 0.02 ||
+          (player.rain ?? 0) >= 0.02 ||
+          (player.damage?.glass ?? 0) > 0 ||
+          (!reducedMotion() && weatherNow.snow > 0.15));
       if (!overlayReady || flash > 0 || glassDirty) {
         ctx.clearRect(0, 0, W, H);
         drawWeather(true);

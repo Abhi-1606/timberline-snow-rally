@@ -8,11 +8,24 @@ export function createCanvasView(shared) {
     y: Math.abs(Math.sin(i * 3.373 + 0.53)),
     r: Math.abs(Math.sin(i))
   }));
+  // Where rain beads and spray land: spray hits the lower glass hardest.
+  const dropPoints = Array.from({ length: 130 }, (_, i) => ({
+    x: 0.16 + Math.abs(Math.sin(i * 7.917 + 1.3)) * 0.88,
+    y: Math.abs(Math.sin(i * 5.261 + 0.21)),
+    r: Math.abs(Math.sin(i * 2.17))
+  }));
+  const sprayPoints = Array.from({ length: 80 }, (_, i) => ({
+    x: 0.16 + Math.abs(Math.sin(i * 9.31 + 0.7)) * 0.88,
+    y: 1 - Math.pow(Math.abs(Math.sin(i * 4.77 + 0.4)), 1.8),
+    r: Math.abs(Math.sin(i * 3.9))
+  }));
 
   function drawWindshield() {
     const frost = shared.player.frost ?? 0;
     const damage = shared.player.damage?.glass ?? 0;
-    if (frost < 0.018 && damage === 0 && shared.weatherNow.snow < 0.05) return;
+    const rain = shared.player.rain ?? 0,
+      dirt = shared.player.dirt ?? 0;
+    if (frost < 0.018 && damage === 0 && rain < 0.02 && dirt < 0.02 && shared.weatherNow.snow < 0.05) return;
     // The glass slides away on screen as the driver turns their head.
     const { yaw = 0, pitch = 0 } = shared.scene3D.viewState();
     if (Math.abs(yaw) > 0.95) return;
@@ -51,6 +64,49 @@ export function createCanvasView(shared) {
         }
         shared.ctx.beginPath();
         shared.ctx.arc(x, y, 1 + p.r * (1 + frost * 2), 0, shared.TAU);
+        shared.ctx.fill();
+      }
+    }
+    // The wiper sweeps an arc from its pivot at the lower left; whatever is inside the swept part is gone.
+    const wipe = shared.player.wiperAngle ?? 0;
+    const wiped = (x, y) => {
+      if (wipe <= 0.02) return false;
+      const dx = x - shared.W * 0.32,
+        dy = bottom - y;
+      if (dx * dx + dy * dy >= shared.H * shared.H * 0.2209) return false;
+      const angle = Math.atan2(dy, dx);
+      return angle > 0 && angle < wipe * 1.7;
+    };
+    if (rain >= 0.02) {
+      const count = Math.round(rain * [36, 70, 130][shared.options.snow]);
+      for (let i = 0; i < count; i++) {
+        const p = dropPoints[i],
+          x = p.x * shared.W,
+          y = top + p.y * (bottom - top);
+        if (wiped(x, y)) continue;
+        const r = 1.4 + p.r * 2.6;
+        shared.ctx.fillStyle = 'rgba(150,175,190,.32)';
+        shared.ctx.beginPath();
+        shared.ctx.ellipse(x, y, r, r * 1.25, 0, 0, shared.TAU);
+        shared.ctx.fill();
+        shared.ctx.fillStyle = 'rgba(245,252,255,.55)';
+        shared.ctx.beginPath();
+        shared.ctx.arc(x - r * 0.3, y - r * 0.4, r * 0.32, 0, shared.TAU);
+        shared.ctx.fill();
+      }
+    }
+    if (dirt >= 0.02) {
+      const mud = shared.player.dirtKind === 'mud';
+      const count = Math.round(dirt * [24, 46, 80][shared.options.snow]);
+      shared.ctx.fillStyle = mud ? 'rgba(86,62,40,.78)' : 'rgba(232,240,246,.7)';
+      for (let i = 0; i < count; i++) {
+        const p = sprayPoints[i],
+          x = p.x * shared.W,
+          y = top + p.y * (bottom - top);
+        if (wiped(x, y)) continue;
+        const r = 2 + p.r * (3 + dirt * 5);
+        shared.ctx.beginPath();
+        shared.ctx.ellipse(x, y, r * 1.3, r, p.r * 3, 0, shared.TAU);
         shared.ctx.fill();
       }
     }

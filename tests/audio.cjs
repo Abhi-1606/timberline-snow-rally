@@ -219,10 +219,11 @@ async function live(browser) {
     const rival = (x, closing) => [{ id: 3, vehicle: 1, distance: 12, x, ahead: true, closing, rpm: 6000, throttle: 1 }];
     await drive({ rivals: rival(-10, 40) }, 700);
     const engineRates = rates.filter(n => n.loop);
-    o.panLeft = pan.call(pans[0]).value;
+    // Any sound may make a panner first under load, so the rival's is found by where it points.
+    o.panLeft = Math.min(...pans.map(n => pan.call(n).value));
     o.closing = engineRates[0].playbackRate.value;
     await drive({ rivals: rival(10, -40) }, 700);
-    o.panRight = pan.call(pans[0]).value;
+    o.panRight = Math.max(...pans.map(n => pan.call(n).value));
     o.leaving = engineRates[0].playbackRate.value;
     // Many rivals: only the nearest four are voiced.
     o.voices = 0;

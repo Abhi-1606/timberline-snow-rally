@@ -12,7 +12,8 @@ export const createRallyCockpit = function ({ mesh, triangle, quad, rgb }, varia
     pedal = [],
     wiper = [],
     rpmLamp = [],
-    warning = [];
+    warning = [],
+    amberLamp = [];
   const charcoal = rgb('#202730'),
     carbon = rgb(['#353e49', '#233e52', '#4b303b', '#344836'][variant]),
     steel = rgb('#8694a0');
@@ -112,6 +113,18 @@ export const createRallyCockpit = function ({ mesh, triangle, quad, rgb }, varia
       box(cabin, [0.054 + i * 0.054, 1.052 - j * 0.032, 0.455], [0.024, 0.014, 0.012], led[(i + j) % 4]);
     }
   for (let i = 0; i < 3; i++) box(cabin, [0.08 + i * 0.055, 1.001, 0.455], [0.013, 0.02, 0.014], steel);
+  // Switch panel low on the console: six toggles (ignition, fuel pump, fans, lights, wipers, demister) behind a guard,
+  // and the red engine kill switch under its flip cover.
+  box(cabin, [0.135, 0.945, 0.468], [0.27, 0.06, 0.012], charcoal);
+  box(cabin, [0.135, 0.977, 0.474], [0.27, 0.006, 0.026], steel);
+  for (let i = 0; i < 6; i++) {
+    const x = 0.02 + i * 0.036;
+    box(cabin, [x, 0.94, 0.461], [0.016, 0.022, 0.004], rubber);
+    tube(cabin, [x, 0.94, 0.459], [x, 0.952, 0.43], 0.0035, steel);
+    box(cabin, [x, 0.918, 0.461], [0.022, 0.006, 0.002], led[i % 4]);
+  }
+  box(cabin, [0.255, 0.945, 0.458], [0.028, 0.034, 0.012], rgb('#c8231b'));
+  box(cabin, [0.255, 0.962, 0.447], [0.032, 0.004, 0.03], rgb('#e8ecef'));
   for (const side of [-1, 1]) {
     const x = side * 0.85;
     box(cabin, [x, 0.76, 0.02], [0.094, 0.62, 1.98], carbon);
@@ -144,7 +157,10 @@ export const createRallyCockpit = function ({ mesh, triangle, quad, rgb }, varia
   tube(wiper, [0, 0, 0], [0.31, 0.014, 0.005], 0.009, charcoal);
   tube(wiper, [0.058, 0.012, -0.006], [0.57, 0.036, -0.006], 0.01, rubber);
   box(rpmLamp, [0, 0, 0], [0.014, 0.007, 0.004], rgb('#d8ff56'));
-  box(warning, [0, 0, 0], [0.02, 0.013, 0.005], rgb('#ff6541'));
+  box(warning, [0, 0, 0], [0.02, 0.013, 0.005], rgb('#ff4a35'));
+  box(amberLamp, [0, 0, 0], [0.02, 0.013, 0.005], rgb('#ffb21e'));
+  // Unlit lenses for the four damage lights (engine, brakes, tyres, glass), so they read as lamps when off.
+  for (let i = 0; i < 4; i++) box(cabin, [-0.29 + i * 0.03, 1.158, 0.505], [0.021, 0.014, 0.004], rgb('#3a2a24'));
   function mirror(x, y, z, w, h, left, right, depth = 0.03) {
     box(cabin, [x, y, z + depth * 0.12], [w + 0.022, h + 0.02, depth], charcoal);
     box(cabin, [x, y, z - depth * 0.32], [w + 0.01, h + 0.008, 0.006], rubber);
@@ -335,6 +351,7 @@ export const createRallyCockpit = function ({ mesh, triangle, quad, rgb }, varia
     pedal: mesh(pedal),
     wiper: mesh(wiper),
     rpmLamp: mesh(rpmLamp),
-    warning: mesh(warning)
+    warning: mesh(warning),
+    amberLamp: mesh(amberLamp)
   };
 };

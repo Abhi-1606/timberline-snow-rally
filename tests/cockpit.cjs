@@ -21,9 +21,13 @@ const fs = require('node:fs');
             `window.qa08={
       tick(seconds){for(let i=0;i<Math.round(seconds/STEP);i++)update(STEP);updateHUD();},
       info(){return {vehicle:player.vehicle.index,damage:player.damage,health:player.health,
-        frost:player.frost,wiperCycle:player.wiperCycle,mode,state,elapsed,penalty,nextGate:player.nextGate,lapValid,screen,assistance,wiperSweeps:window.wiperSweeps??0}},
+        frost:player.frost,dirt:player.dirt,rain:player.rain,wiperCycle:player.wiperCycle,mode,state,elapsed,penalty,nextGate:player.nextGate,lapValid,screen,assistance,wiperSweeps:window.wiperSweeps??0}},
       impact(amount,contact){damageCar(player,amount,contact);updateHUD();},
       condition(){player.frost=.55;},
+      dirty(){player.dirt=.6;player.rain=.5;return this.info();},
+      reflections(on){options.fx_reflection=on;apply();},
+      set(o){Object.assign(options,o);},
+      view:()=>scene3D.viewState(),
       finish(){finishRace();},
       wreck(){Object.assign(player,{distance:490,x:1.06,yaw:0,heading:course.heading(490),speed:0,health:38});
         requestTow();return this.info();},
@@ -32,10 +36,7 @@ const fs = require('node:fs');
     };
     resize(); setupSavedRace();`
           )
-          .replace(
-            loose('if (previous < 0.48 && player.wiperCycle >= 0.48) player.frost *= 0.19;'),
-            'if (previous < 0.48 && player.wiperCycle >= 0.48) { player.frost *= 0.19; window.wiperSweeps = (window.wiperSweeps ?? 0) + 1; }'
-          )
+          .replace(loose('player.frost *= 0.19;'), 'player.frost *= 0.19; window.wiperSweeps = (window.wiperSweeps ?? 0) + 1;')
       })
     );
     await p.route('**/timberline-3d.js', route =>
@@ -51,6 +52,14 @@ const fs = require('node:fs');
           .replace(
             loose('    draw(cockpit.body, position, right, vertical, forward);'),
             '    draw(cockpit.body, position, right, vertical, forward);window.interiorCar=index;'
+          )
+          .replace(
+            loose("if (mode === 'cockpit' && frame.options.cockpitArms === false) return;"),
+            "window.armsShown = !(mode === 'cockpit' && frame.options.cockpitArms === false); if (!window.armsShown) return;"
+          )
+          .replace(
+            loose('[damage.engine > 0.38, damage.brakes > 0.38, damage.tires > 0.38, damage.glass > 0.5]'),
+            '(window.damageLights = [damage.engine > 0.38, damage.brakes > 0.38, damage.tires > 0.38, damage.glass > 0.5])'
           )
       })
     );
@@ -81,6 +90,8 @@ const fs = require('node:fs');
     await tick(3.6);
     // Chase, Hood, Cockpit.
     for (let i = 0; i < 2; i++) await p.keyboard.press('c');
+    // Live mirrors need reflections, which Low (and so a computer without a graphics card) leaves off.
+    await p.evaluate(() => qa08.reflections(true));
     await p.waitForFunction(() => window.mirrorFrames > 0 && window.mirrorGLError === 0);
     await p.evaluate(() => qa08.condition());
     await p.keyboard.press('v');
@@ -88,11 +99,40 @@ const fs = require('node:fs');
     const cleared = await info();
     assert(cleared.wiperSweeps > 0);
     assert(cleared.frost < 0.25);
+    // Rain and spray on the glass: a wipe clears the rain and only smears the slush away.
+    await p.evaluate(() => qa08.dirty());
+    await p.keyboard.press('v');
+    await tick(0.62);
+    const wiped = await info();
+    assert(wiped.rain < 0.1, 'rain is wiped away: ' + wiped.rain);
+    assert(wiped.dirt > 0.1 && wiped.dirt < 0.45, 'slush smears away over several wipes: ' + wiped.dirt);
+    // The cockpit settings: field of view, and the wheel and arms shown or hidden.
+    assert(Math.abs((await p.evaluate(() => qa08.view())).fov - 72) < 1.5, 'the cockpit opens at 72°');
+    await p.evaluate(() => qa08.set({ cockpitFov: 95, cockpitArms: false }));
+    await tick(0.4);
+    await p.drawn(20);
+    assert(Math.abs((await p.evaluate(() => qa08.view())).fov - 95) < 1.5, 'the field of view follows the setting');
+    assert.equal(await p.evaluate(() => window.armsShown), false, 'the wheel and arms can be hidden');
+    await p.evaluate(() => qa08.set({ cockpitFov: 72, cockpitArms: true }));
+    await p.drawn(4);
+    assert.equal(await p.evaluate(() => window.armsShown), true);
+    // Without reflections (Low) the mirrors stop rendering a second view.
+    await p.evaluate(() => qa08.reflections(false));
+    await p.drawn(4);
+    const before = await p.evaluate(() => window.mirrorFrames);
+    await p.drawn(20);
+    assert.equal(await p.evaluate(() => window.mirrorFrames), before, 'no mirror views without reflections');
+    await p.evaluate(() => qa08.reflections(true));
     await p.evaluate(() => qa08.impact(42, { nx: 0, nz: -1, type: 'tree' }));
     const damage = await info();
     assert(damage.health < 100);
     assert(damage.damage.engine > 0);
     assert.equal(damage.damage.transmission, 0);
+    // Each damage light answers for its own part.
+    await p.drawn(4);
+    const lights = await p.evaluate(() => window.damageLights);
+    assert.equal(lights[0], damage.damage.engine > 0.38, 'the engine light');
+    assert.equal(lights[1], damage.damage.brakes > 0.38, 'the brake light');
     await p.screenshot({ path: shot('timberline08-cabin.jpg') });
     await p.evaluate(() => qa08.finish());
     await click('home');

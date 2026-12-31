@@ -130,7 +130,12 @@ export function createPages(shared) {
         (shared.scene3D
           ? shared.select('Chase camera distance', 'chaseDistance', ['Near', 'Normal', 'Far'], shared.options.chaseDistance) +
             shared.range('Look sensitivity', 'look', 50, 150) +
-            shared.range('Return to centre speed', 'lookReturn', 50, 200)
+            shared.range('Return to centre speed', 'lookReturn', 50, 200) +
+            shared.range('Cockpit field of view', 'cockpitFov', 60, 100, '°', 1) +
+            shared.range('Seat height', 'seatHeight', -10, 10, ' cm', 1) +
+            shared.range('Seat forward', 'seatForward', -10, 10, ' cm', 1) +
+            shared.toggle('Show wheel and arms', 'cockpitArms') +
+            shared.range('Head movement', 'headMotion', 0, 100)
           : '') +
         shared.range('HUD scale', 'hud', 75, 125) +
         shared.select('Speed unit', 'units', ['KM/H', 'MPH'], Number(shared.options.units === 'MPH')),

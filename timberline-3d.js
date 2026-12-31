@@ -1396,6 +1396,9 @@ function createTimberlineRenderer(canvas, course) {
   // The crew in the car: how far the driver leans into the corner, how hard both brace for a hit, and the co-driver
   // pointing towards the corner they are calling. The state is shared with tests through people.crewState().
   const cabinCrew = { lean: 0, brace: 0, point: 0, side: 1 };
+  // Gentle head movement in the cockpit (the Head movement setting): the head leans against the car's acceleration
+  // and rides the bumps a little, in metres across, up and along.
+  const headSway = [0, 0, 0];
   // Chase camera. It is fixed to the car along the road, so speed never pulls it away. Only its swing,
   // the ride over bumps and the distance to obstacles are eased.
   let chaseLive = false,
@@ -1673,20 +1676,24 @@ function createTimberlineRenderer(canvas, course) {
     const place = ([x, y, z]) => add(add(add(position, scale(right, x)), scale(vertical, y)), scale(forward, z));
     draw(cockpit.cabin, position, right, vertical, forward);
     draw(cockpit.body, position, right, vertical, forward);
-    if (mirrorTarget?.complete) {
+    // Live mirrors cost a second view of the world, so Low (no reflections) shows plain dark glass.
+    if (mirrorTarget?.complete && frame.options.fx_reflection !== false) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, mirrorTarget.texture);
       gl.uniform1i(uniforms.Reflection, 0);
       gl.uniform1i(uniforms.Mirror, 1);
       draw(cockpit.mirrors, position, right, vertical, forward);
       gl.uniform1i(uniforms.Mirror, 0);
-    }
+    } else draw(cockpit.mirrors, position, right, vertical, forward);
     const revs = timberlinePhysics.rpm(player);
     gl.uniform1f(uniforms.Display, 1);
     for (let i = 0; i < 8; i++)
       if (revs > (i + 1) * 880) draw(cockpit.rpmLamp, place([-0.497 + i * 0.031, 1.193, 0.505]), right, vertical, forward);
-    if (player.damage?.engine > 0.38 || player.damage?.brakes > 0.38 || player.damage?.tires > 0.38)
-      draw(cockpit.warning, place([-0.245, 1.158, 0.503]), right, vertical, forward);
+    // Damage lights, one each: engine (amber), brakes (red), tyres (amber) and glass (amber).
+    const damage = player.damage ?? {};
+    [damage.engine > 0.38, damage.brakes > 0.38, damage.tires > 0.38, damage.glass > 0.5].forEach((lit, i) => {
+      if (lit) draw(i === 1 ? cockpit.warning : cockpit.amberLamp, place([-0.29 + i * 0.03, 1.158, 0.503]), right, vertical, forward);
+    });
     gl.uniform1f(uniforms.Display, 0);
     for (const [index, pressure] of [player.brakePedal ?? player.brake, player.gasPedal ?? player.throttle].entries()) {
       const a = clamp(pressure, 0, 1) * 0.37;
@@ -1814,6 +1821,8 @@ function createTimberlineRenderer(canvas, course) {
       s = Math.sin(wheelAngle);
     const wheelRight = add(scale(right, c), scale(vertical, s));
     const wheelUp = add(scale(right, -s), scale(vertical, c));
+    // The Show wheel and arms setting hides them in the cockpit view, for players with a real wheel in front of them.
+    if (mode === 'cockpit' && frame.options.cockpitArms === false) return;
     draw(cockpit.wheel, place(center), wheelRight, wheelUp, forward);
     function sleeve(a, b, factor) {
       const axis = subtract(place(b), place(a));
@@ -2489,6 +2498,7 @@ function createTimberlineRenderer(canvas, course) {
     };
   function render(frame) {
     used = rowsUsed = 0;
+    models.nextFrame();
     pooling = true;
     try {
       return drawFrame(frame);
@@ -2608,6 +2618,11 @@ function createTimberlineRenderer(canvas, course) {
     const easing = cut || !motion ? 1 : 1 - Math.exp(-12 * dt);
     headYaw = hold(headYaw, clamp(camera.x, -1, 1) * 0.92, easing);
     headPitch = hold(headPitch, clamp(camera.y, -1, 1) * 0.45, easing);
+    const sway = motion && !menu ? (frame.options?.headMotion ?? 50) / 100 : 0;
+    const swayRate = 1 - Math.exp(-5 * dt);
+    headSway[0] = hold(headSway[0], -(player.lateral ?? 0) * 0.035 * sway, swayRate);
+    headSway[1] = hold(headSway[1], clamp(-(player.heave ?? 0) * 0.12, -0.02, 0.02) * sway, swayRate);
+    headSway[2] = hold(headSway[2], -(player.longitudinal ?? 0) * 0.03 * sway, swayRate);
     wheelAngle = hold(wheelAngle, player.crashed ? 0 : -steering * 1.12, easing);
     // Chase distance in metres from the middle of the car: Near, Normal or Far. Tall screens step back so the car still fits.
     const chaseSetting = o.chaseDistance ?? 1,
@@ -2661,7 +2676,11 @@ function createTimberlineRenderer(canvas, course) {
           : mode === 'hood'
             ? local(0, 1.43, 0.98 - push * 0.055)
             : mode === 'cockpit'
-              ? local(-0.39 + headYaw * 0.055, 1.335 + headPitch * 0.03, -0.495)
+              ? local(
+                  -0.39 + headYaw * 0.055 + headSway[0],
+                  1.335 + (frame.options?.seatHeight ?? 0) / 100 + headPitch * 0.03 + headSway[1],
+                  -0.495 + (frame.options?.seatForward ?? 0) / 100 + headSway[2]
+                )
               : mode === 'passenger'
                 ? local(0.424, 1.38, -0.66)
                 : watchRecovery
@@ -2776,7 +2795,7 @@ function createTimberlineRenderer(canvas, course) {
               ? 62
               : menu
                 ? 43
-                : { cockpit: 72, passenger: 70, hood: 61, close: 57, chase: 57 }[mode]));
+                : { cockpit: frame.options?.cockpitFov ?? 72, passenger: 70, hood: 61, close: 57, chase: 57 }[mode]));
     const fovTarget = fov + (motion && !menu && !player.crashed ? speed * speed * (chaseView(mode) ? 5.5 : 3.5) : 0);
     cameraFov = cut || !motion ? fovTarget : hold(cameraFov, fovTarget, 1 - Math.exp(-6 * dt));
     const zoom = 1 / Math.tan((cameraFov * Math.PI) / 360);
@@ -3285,27 +3304,29 @@ function createTimberlineRenderer(canvas, course) {
       gl.disable(gl.BLEND);
     }
     if (interior) {
-      renderMirrors({
-        player,
-        visible,
-        eye,
-        viewRight,
-        viewUp,
-        viewForward,
-        zoom,
-        w,
-        h,
-        landscape,
-        roadMeshes,
-        now,
-        o,
-        row: playerRow,
-        carForward,
-        air,
-        beam,
-        nightFlag,
-        trees
-      });
+      // Live mirrors render a second view of the world; Low (no reflections) skips it and shows plain glass.
+      if (fx.reflection)
+        renderMirrors({
+          player,
+          visible,
+          eye,
+          viewRight,
+          viewUp,
+          viewForward,
+          zoom,
+          w,
+          h,
+          landscape,
+          roadMeshes,
+          now,
+          o,
+          row: playerRow,
+          carForward,
+          air,
+          beam,
+          nightFlag,
+          trees
+        });
       if (usePost) gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
       gl.uniform1f(uniforms.Interior, 1);
       drawCabin(bodyOrigin, bodyRight, bodyUp, bodyForward, mode, player, dt, frame);
@@ -3418,7 +3439,7 @@ function createTimberlineRenderer(canvas, course) {
     heading: distance => trackHeading(track(distance)),
     mapPosition: distance => course.mapPoint(center(distance)),
     playerScreen: () => playerScreen,
-    viewState: () => ({ mode: activeMode, veil, yaw: (headYaw / 0.92) * 1.571, pitch: (headPitch / 0.45) * 0.349 }),
+    viewState: () => ({ mode: activeMode, veil, yaw: (headYaw / 0.92) * 1.571, pitch: (headPitch / 0.45) * 0.349, fov: cameraFov }),
     // Where the eye is and what it sees, for the camera tests.
     eyeState: () =>
       eye && viewAim

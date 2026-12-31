@@ -2,6 +2,7 @@
 // node tools/perf.cjs [game folder] [presets, e.g. 0,2] [frames]
 // cpu: main-thread time of one frame. total: the same plus waiting for the GPU to finish it.
 const { readFileSync } = require('node:fs');
+const { Worker } = require('node:worker_threads');
 const { loose } = require('../tests/support/loose.cjs');
 const { resolve, join } = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -59,6 +60,11 @@ async function measure(browser, preset, track = 1, frames = frameCount) {
   cdp.on('Tracing.dataCollected', e => events.push(...e.value));
   await cdp.send('HeapProfiler.collectGarbage');
   await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'v8'] } });
+  // A graphics card frame leaves the main thread waiting ~14 ms; Apple chips then clock that core down and the
+  // measured code runs at a fraction of its speed (Medium measured 3.0 ms idle, 1.3 ms with clocks held). A busy
+  // helper thread holds the clocks steady while frames are timed, so the number is the code's cost. Not needed
+  // without a graphics card: software drawing never waits.
+  const steady = software ? null : new Worker('for (;;) {}', { eval: true });
   const run = await page.evaluate(async n => {
     const cpu = [],
       total = [];
@@ -71,6 +77,7 @@ async function measure(browser, preset, track = 1, frames = frameCount) {
     }
     return { cpu, total, draws: perfRace.draws / n };
   }, frames);
+  await steady?.terminate();
   const done = new Promise(r => cdp.once('Tracing.tracingComplete', r));
   await cdp.send('Tracing.end');
   await done;

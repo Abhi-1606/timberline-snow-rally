@@ -224,6 +224,13 @@ export function createModels(engine) {
           } else {
             // Shared copies take turns through a ring of buffers: refilling the one a copy drew from a moment ago
             // makes the browser wait for the graphics card to finish with it.
+            // A ring smaller than twice the copies drawn in a frame wraps onto buffers still in flight, so it grows.
+            if (held.frame !== frameCount) {
+              held.frame = frameCount;
+              held.used = 0;
+            }
+            if (copy.shared && ++held.used * 2 > held.nets.length && held.nets.length < RING_MAX)
+              held.nets.splice(held.next + 1, 0, spare(held, part));
             held.next = (held.next + 1) % held.nets.length;
             engine.upload(held.nets[held.next], data);
             if (normals) {
@@ -270,14 +277,18 @@ export function createModels(engine) {
    * @param {number} count how many buffers take turns
    */
   function holder(shape, data, part, count) {
-    const nets = Array.from({ length: count }, () => {
-      const net = engine.mesh(data, true);
-      net.index = part.index;
-      if (shape.normal) net.normalBuffer = engine.upload3(shape.normal);
-      return net;
-    });
-    return { shape, data, nets, next: 0 };
+    const held = { shape, data, nets: [], next: 0, frame: -1, used: 0 };
+    for (let i = 0; i < count; i++) held.nets.push(spare(held, part));
+    return held;
   }
+  /** One more buffer for a holder's ring. */
+  function spare(held, part) {
+    const net = engine.mesh(held.data, true);
+    net.index = part.index;
+    if (held.shape.normal) net.normalBuffer = engine.upload3(held.shape.normal);
+    return net;
+  }
+  let frameCount = 0;
 
   /** Frees one copy's deformed buffers (shared buffers stay with their model). */
   function dispose(copy) {
@@ -286,7 +297,20 @@ export function createModels(engine) {
     copy?.buffers.clear();
   }
 
-  return { load, add, loadManifest, ready, instance, drawInstance, dispose, warm, lodFor, has: id => Boolean(ready(id)) };
+  return {
+    load,
+    add,
+    loadManifest,
+    ready,
+    instance,
+    drawInstance,
+    dispose,
+    warm,
+    lodFor,
+    /** Call once per drawn frame, so shared rings know how many copies one frame draws. */
+    nextFrame: () => frameCount++,
+    has: id => Boolean(ready(id))
+  };
 }
 
 /**
@@ -355,7 +379,8 @@ const flipped = [0, 0, 0],
 
 /** Positions and per-vertex colours into the renderer's interleaved layout (indexed drawing). */
 /** Buffers that shared copies of a model take turns to deform into. */
-const RING = 8;
+const RING = 8,
+  RING_MAX = 48;
 
 export function interleave(position, colours, data) {
   const count = position.length / 3;
