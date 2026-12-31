@@ -13,6 +13,7 @@
  * @property {Float32Array | null} color RGBA per vertex
  * @property {Uint16Array | null} joints
  * @property {Float32Array | null} weights
+ * @property {Float32Array | null} [region] clothing region / 16 per vertex, on people
  * @property {Uint32Array} indices
  * @property {{ position: Float32Array, normal: Float32Array | null }[]} targets morph targets (offsets)
  * @property {number} material index into model.materials, or -1
@@ -204,6 +205,8 @@ export async function readGLB(buffer, decoders = {}) {
           color,
           joints,
           weights: floats(p.attributes.WEIGHTS_0),
+          // A clothing region per vertex on people (see timberline-people.js).
+          region: floats(p.attributes._REGION),
           indices,
           targets: (p.targets ?? []).map((/** @type {any} */ t) => ({
             position: floats(t.POSITION) ?? new Float32Array(count * 3),
@@ -326,20 +329,30 @@ export function identity() {
 
 /** a × b into out (which may be a or b). @param {Mat4} out @param {Mat4} a @param {Mat4} b */
 export function multiply(out, a, b) {
-  const r = new Float32Array(16);
+  multiplyAt(scratch, a, 0, b, 0);
+  out.set(scratch);
+  return out;
+}
+/** Reused so drawing animated models makes no garbage. */
+const scratch = new Float32Array(16);
+/** a (from offset ao) × b (from offset bo) into out, which must not overlap them. */
+function multiplyAt(out, a, ao, b, bo, oo = 0) {
   for (let col = 0; col < 4; col++)
-    for (let row = 0; row < 4; row++) {
-      let sum = 0;
-      for (let k = 0; k < 4; k++) sum += a[k * 4 + row] * b[col * 4 + k];
-      r[col * 4 + row] = sum;
-    }
-  out.set(r);
+    for (let row = 0; row < 4; row++)
+      out[oo + col * 4 + row] =
+        a[ao + row] * b[bo + col * 4] +
+        a[ao + 4 + row] * b[bo + col * 4 + 1] +
+        a[ao + 8 + row] * b[bo + col * 4 + 2] +
+        a[ao + 12 + row] * b[bo + col * 4 + 3];
   return out;
 }
 
 /** A matrix from translation, rotation (quaternion) and scale. @param {Mat4} out @param {ArrayLike<number>} t @param {ArrayLike<number>} q @param {ArrayLike<number>} s */
 export function compose(out, t, q, s) {
-  const [x, y, z, w] = [q[0], q[1], q[2], q[3]];
+  const x = q[0],
+    y = q[1],
+    z = q[2],
+    w = q[3];
   const x2 = x + x,
     y2 = y + y,
     z2 = z + z;
@@ -373,17 +386,18 @@ export function compose(out, t, q, s) {
 
 /** Each node's matrix in model space, parents before children. @param {GltfModel} model @param {Mat4[]} [out] */
 export function worldMatrices(model, out = model.nodes.map(() => identity())) {
-  const local = identity();
-  const visit = (/** @type {number} */ index, /** @type {Mat4 | null} */ parent) => {
-    const node = model.nodes[index];
-    if (node.matrix) local.set(node.matrix);
-    else compose(local, node.translation, node.rotation, node.scale);
-    if (parent) multiply(out[index], parent, local);
-    else out[index].set(local);
-    for (const child of node.children) visit(child, out[index]);
-  };
-  for (const root of model.roots) visit(root, null);
+  for (const root of model.roots) visit(model, out, root, null);
   return out;
+}
+const local = new Float32Array(16);
+/** @param {GltfModel} model @param {Mat4[]} out @param {number} index @param {Mat4 | null} parent */
+function visit(model, out, index, parent) {
+  const node = model.nodes[index];
+  if (node.matrix) local.set(node.matrix);
+  else compose(local, node.translation, node.rotation, node.scale);
+  if (parent) multiplyAt(out[index], parent, 0, local, 0);
+  else out[index].set(local);
+  for (const child of node.children) visit(model, out, child, out[index]);
 }
 
 /** Finds nodes by name, such as wheel-fl or steering-wheel. @param {GltfModel} model @param {string} name */
@@ -401,11 +415,7 @@ export const findNode = (model, name) => model.nodes.findIndex(n => n.name === n
 export function jointMatrices(model, skinIndex, world, out) {
   const skin = model.skins[skinIndex];
   const result = out ?? new Float32Array(skin.joints.length * 16);
-  const m = new Float32Array(16);
-  skin.joints.forEach((joint, i) => {
-    multiply(m, world[joint], skin.inverseBind.subarray(i * 16, i * 16 + 16));
-    result.set(m, i * 16);
-  });
+  for (let i = 0; i < skin.joints.length; i++) multiplyAt(result, world[skin.joints[i]], 0, skin.inverseBind, i * 16, i * 16);
   return result;
 }
 
@@ -422,17 +432,21 @@ export function deform(primitive, weights, joints, out) {
   const normal = primitive.normal ? (out?.normal ?? new Float32Array(count * 3)) : null;
   position.set(primitive.position);
   if (normal && primitive.normal) normal.set(primitive.normal);
-  primitive.targets.forEach((target, t) => {
+  for (let t = 0; t < primitive.targets.length; t++) {
+    const target = primitive.targets[t];
     const w = weights[t] ?? 0;
-    if (!w) return;
+    if (!w) continue;
     for (let i = 0; i < position.length; i++) position[i] += target.position[i] * w;
     if (normal && target.normal) for (let i = 0; i < normal.length; i++) normal[i] += target.normal[i] * w;
-  });
+  }
   if (joints && primitive.joints && primitive.weights) {
-    const p = [0, 0, 0],
-      n = [0, 0, 0];
     for (let v = 0; v < count; v++) {
-      p[0] = p[1] = p[2] = n[0] = n[1] = n[2] = 0;
+      let p0 = 0,
+        p1 = 0,
+        p2 = 0,
+        n0 = 0,
+        n1 = 0,
+        n2 = 0;
       const x = position[v * 3],
         y = position[v * 3 + 1],
         z = position[v * 3 + 2];
@@ -443,21 +457,21 @@ export function deform(primitive, weights, joints, out) {
         const w = primitive.weights[v * 4 + k];
         if (!w) continue;
         const m = primitive.joints[v * 4 + k] * 16;
-        p[0] += w * (joints[m] * x + joints[m + 4] * y + joints[m + 8] * z + joints[m + 12]);
-        p[1] += w * (joints[m + 1] * x + joints[m + 5] * y + joints[m + 9] * z + joints[m + 13]);
-        p[2] += w * (joints[m + 2] * x + joints[m + 6] * y + joints[m + 10] * z + joints[m + 14]);
-        n[0] += w * (joints[m] * nx + joints[m + 4] * ny + joints[m + 8] * nz);
-        n[1] += w * (joints[m + 1] * nx + joints[m + 5] * ny + joints[m + 9] * nz);
-        n[2] += w * (joints[m + 2] * nx + joints[m + 6] * ny + joints[m + 10] * nz);
+        p0 += w * (joints[m] * x + joints[m + 4] * y + joints[m + 8] * z + joints[m + 12]);
+        p1 += w * (joints[m + 1] * x + joints[m + 5] * y + joints[m + 9] * z + joints[m + 13]);
+        p2 += w * (joints[m + 2] * x + joints[m + 6] * y + joints[m + 10] * z + joints[m + 14]);
+        n0 += w * (joints[m] * nx + joints[m + 4] * ny + joints[m + 8] * nz);
+        n1 += w * (joints[m + 1] * nx + joints[m + 5] * ny + joints[m + 9] * nz);
+        n2 += w * (joints[m + 2] * nx + joints[m + 6] * ny + joints[m + 10] * nz);
       }
-      position[v * 3] = p[0];
-      position[v * 3 + 1] = p[1];
-      position[v * 3 + 2] = p[2];
+      position[v * 3] = p0;
+      position[v * 3 + 1] = p1;
+      position[v * 3 + 2] = p2;
       if (normal) {
-        const length = Math.hypot(n[0], n[1], n[2]) || 1;
-        normal[v * 3] = n[0] / length;
-        normal[v * 3 + 1] = n[1] / length;
-        normal[v * 3 + 2] = n[2] / length;
+        const length = Math.sqrt(n0 * n0 + n1 * n1 + n2 * n2) || 1;
+        normal[v * 3] = n0 / length;
+        normal[v * 3 + 1] = n1 / length;
+        normal[v * 3 + 2] = n2 / length;
       }
     }
   }

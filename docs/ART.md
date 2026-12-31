@@ -24,6 +24,8 @@ checksum, and `npm run assets:fetch` downloads them again. Files made in Blender
 - 1 unit is 1 metre.
 - Y is up and the front of a vehicle or person faces +Z, as glTF expects. In Blender that means the front faces −Y
   before export (the exporter turns Blender's −Y into glTF's +Z).
+- A model's left is +X, as glTF has it (a car's front-left wheel and a person's left hand sit at +X). The game maps
+  +X to the left side in the world, so a model is never drawn mirrored.
 - Apply all transforms (scale 1, rotation 0) before export.
 - Vehicles sit with their wheels on Y = 0, centred on X = 0. A person's origin is between the feet.
 
@@ -85,6 +87,28 @@ Medium preset stays under about 60 MB.
 
 ## People
 
-One rig for everyone (MPFB 2's game engine rig, or Quaternius' rig as the fallback). Animation clips are named by what
-they do: `idle`, `walk`, `run`, `kneel`, `wave`, `flag`, `cheer`, `film`, `jump-back`, `brace`, `read`, `point`,
-`winch`, `signal`, `steer`. Feet must not slide: use root motion for walking and running.
+Everyone uses one skeleton: the Unreal-style rig of Quaternius's Universal Base Characters (`pelvis`, `spine_01`–`03`,
+`neck_01`, `Head`, `clavicle_l`, `upperarm_l`, `lowerarm_l`, `hand_l`, fingers, `thigh_l`, `calf_l`, `foot_l`, `ball_l`
+and the same with `_r`). `sources.json` lists them as type `person`. `tools/people.mjs` bakes each one:
+
+- The colour texture is sampled into vertex colours, and the textures are dropped.
+- Every vertex gets a clothing region in `_REGION` (stored as region / 16): skin, face, head, hat, hair, eyes, torso,
+  sleeves, trim, collar, trousers, boots, gloves. It comes from the bone that weighs most and the vertex's height:
+  the jacket hem sits 5 cm below the pelvis, boots reach 17 cm above the ankle, and hi-vis bands go round the chest,
+  the waist and each upper arm.
+- Clothing is pushed out along the normals (`PUFF`: 3 cm for a jacket, 1.5 cm for trousers), so the base body reads
+  as dressed.
+
+`timberline-people.js` dresses each copy from its role and a seed: skin tone (seven), hair, jacket, trousers, boots,
+gloves, hat or helmet, hi-vis trim, height (±6%) and build. The roles are spectator, marshal, recovery, tow, rescue,
+driver and co-driver. Copies with the same look share their colour arrays. Skinning runs on the CPU into buffers shared
+by all copies, so a crowd costs no extra GPU memory.
+
+Clips live in one file, `models/people-clips.glb` (type `clips`). It holds the skeleton and no mesh, and is matched to
+each character by bone name. Library 2 already uses this skeleton. Library 1 uses Rigify names (`rigifyName` maps them)
+and is retargeted in world space against both rigs' T-poses; only the pelvis keeps a translation, scaled by hip height.
+The game's clip names are `idle`, `walk`, `jog`, `drive`, `kneel`, `talk`, `push`, `interact`, `pickup`, `sit`,
+`crouch`, `folded`, `cheer`, `rail`, `phone`, `lantern`, `carry`, `yes`, `no` and `drink`. A raised-arms cheer is done
+in code (`raiseArms`), since no free clip has one.
+
+A model in a new rig needs its bones renamed to these, or a rename function like `rigifyName`.

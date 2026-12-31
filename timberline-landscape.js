@@ -954,10 +954,15 @@ export const buildTimberlineLandscape = function ({
       }
       const pose = motion ? Math.round((0.5 + 0.5 * Math.sin(time * 4 + seed)) * (POSES - 1)) : 2;
       const person = (people[shown++] ??= {});
-      person.net = figure(watcher.look.coat, Boolean(marshal), pose, detail > 0);
+      // The modelled figure is only a fallback for when the people kit cannot be drawn, so it is built on demand.
+      person.coat = watcher.look.coat;
+      person.pose = pose;
+      person.fine = detail > 0;
       person.position = p;
       person.right = watcher.look.right;
       person.forward = watcher.look.forward;
+      person.seed = seed;
+      person.marshal = Boolean(marshal);
     }
     if (motion && density)
       for (const { point: p, type, seed } of sources) {
@@ -1057,6 +1062,8 @@ export const buildTimberlineLandscape = function ({
     watchers,
     lamps,
     animate,
+    /** The simple modelled figure for a person animate() placed. @param {{ coat: number[], marshal: boolean, pose: number, fine: boolean }} p */
+    figureOf: p => figure(p.coat, p.marshal, p.pose, p.fine),
     testMarkers: mesh(testMarkers),
     banner: mesh(banner),
     chunks: chunks.filter(chunk => chunk.length).map(chunk => boundMesh(chunk)),

@@ -28,7 +28,10 @@ function keyBefore(times, time) {
 
 /** Spherical interpolation of two unit quaternions into out. @param {Float32Array} out @param {ArrayLike<number>} a @param {ArrayLike<number>} b @param {number} t */
 export function slerp(out, a, b, t) {
-  let [bx, by, bz, bw] = [b[0], b[1], b[2], b[3]];
+  let bx = b[0],
+    by = b[1],
+    bz = b[2],
+    bw = b[3];
   let cos = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw;
   if (cos < 0) {
     cos = -cos;
@@ -54,7 +57,7 @@ export function slerp(out, a, b, t) {
 
 /** @param {Float32Array} q */
 function normalise(q) {
-  const length = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  const length = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]) || 1;
   for (let i = 0; i < 4; i++) q[i] /= length;
   return q;
 }
@@ -65,15 +68,21 @@ function normalise(q) {
  * @param {number} time seconds
  * @param {Float32Array} out
  */
+/** Where a key's value starts. @param {number} key @param {number} _part @param {number} size */
+const atLinear = (key, _part, size) => key * size;
+/** @param {number} key @param {number} part 0 in-tangent, 1 value, 2 out-tangent @param {number} size */
+const atCubic = (key, part, size) => (key * 3 + part) * size;
+const keyA = new Float32Array(4),
+  keyB = new Float32Array(4);
 export function sampleChannel(channel, time, out) {
   const { times, values, interpolation, path } = channel;
   const size = out.length;
   const i = keyBefore(times, time);
   const cubic = interpolation === 'CUBICSPLINE';
-  // Cubic-spline keys store in-tangent, value, out-tangent.
-  const at = (/** @type {number} */ key, /** @type {number} */ part) => (cubic ? (key * 3 + part) * size : key * size);
+  // Cubic-spline keys store in-tangent, value, out-tangent. (A function, not a closure, so sampling makes no garbage.)
+  const at = cubic ? atCubic : atLinear;
   if (i >= times.length - 1 || interpolation === 'STEP' || time <= times[0]) {
-    for (let c = 0; c < size; c++) out[c] = values[at(i, 1) + c];
+    for (let c = 0; c < size; c++) out[c] = values[at(i, 1, size) + c];
     return path === 'rotation' ? normalise(out) : out;
   }
   const dt = times[i + 1] - times[i];
@@ -87,11 +96,23 @@ export function sampleChannel(channel, time, out) {
       h11 = t3 - t2;
     for (let c = 0; c < size; c++)
       out[c] =
-        h00 * values[at(i, 1) + c] + h10 * dt * values[at(i, 2) + c] + h01 * values[at(i + 1, 1) + c] + h11 * dt * values[at(i + 1, 0) + c];
+        h00 * values[at(i, 1, size) + c] +
+        h10 * dt * values[at(i, 2, size) + c] +
+        h01 * values[at(i + 1, 1, size) + c] +
+        h11 * dt * values[at(i + 1, 0, size) + c];
     return path === 'rotation' ? normalise(out) : out;
   }
-  if (path === 'rotation') return slerp(out, values.subarray(at(i, 1), at(i, 1) + 4), values.subarray(at(i + 1, 1), at(i + 1, 1) + 4), t);
-  for (let c = 0; c < size; c++) out[c] = values[at(i, 1) + c] * (1 - t) + values[at(i + 1, 1) + c] * t;
+  if (path === 'rotation') {
+    // Copied out rather than viewed with subarray, so sampling makes no garbage.
+    const a = at(i, 1, size),
+      b = at(i + 1, 1, size);
+    for (let c = 0; c < 4; c++) {
+      keyA[c] = values[a + c];
+      keyB[c] = values[b + c];
+    }
+    return slerp(out, keyA, keyB, t);
+  }
+  for (let c = 0; c < size; c++) out[c] = values[at(i, 1, size) + c] * (1 - t) + values[at(i + 1, 1, size) + c] * t;
   return out;
 }
 
@@ -141,6 +162,7 @@ export function restPose(model) {
  * @property {'blend' | 'additive'} mode
  * @property {Set<number> | null} mask only these nodes are affected; null for all
  * @property {Pose | null} reference for additive layers: the clip's first frame, which adds nothing
+ * @property {Pose} [sample] the clip's pose at its time, refilled every update
  */
 
 /**
@@ -149,6 +171,12 @@ export function restPose(model) {
  */
 export function createMixer(model) {
   const rest = restPose(model);
+  /** @type {Layer[]} */
+  const order = [];
+  /** @type {Map<number, number>} */
+  const total = new Map();
+  /** A copy of the rotation being blended, reused. */
+  const held = new Float32Array(4);
   /** @type {Layer[]} */
   const layers = [];
   const byName = (/** @type {string | number} */ clip) => {
@@ -225,12 +253,13 @@ export function createMixer(model) {
       if (pose.scale) n.scale.set(pose.scale);
       if (pose.weights) n.weights.set(pose.weights);
     });
-    const sample = new Map();
     // Unmasked base layers first, as a weighted average, so a crossfade never dips towards the rest pose. Where their
     // weights add up to less than 1, the rest pose makes up the difference. Masked overrides and additive layers follow.
-    const order = [...layers].sort((a, b) => rank(a) - rank(b));
-    /** @type {Map<number, number>} */
-    const total = new Map();
+    // Both reused between updates, so mixing makes no garbage.
+    order.length = 0;
+    for (const layer of layers) order.push(layer);
+    order.sort(byRank);
+    total.clear();
     let baseDone = false;
     for (const layer of order) {
       if (!baseDone && rank(layer) > 0) {
@@ -238,8 +267,8 @@ export function createMixer(model) {
         baseDone = true;
       }
       if (layer.weight <= 0) continue;
-      sample.clear();
-      sampleClip(model, layer.clip, layer.time, sample);
+      // Each layer keeps its sampled pose and refills it, so playing clips makes no garbage.
+      const sample = sampleClip(model, layer.clip, layer.time, (layer.sample ??= new Map()));
       sample.forEach((pose, i) => {
         if (layer.mask && !layer.mask.has(i)) return;
         const n = nodes[i];
@@ -253,7 +282,7 @@ export function createMixer(model) {
           if (pose.translation) lerp(n.translation, pose.translation, w);
           if (pose.scale) lerp(n.scale, pose.scale, w);
           if (pose.weights) lerp(n.weights, pose.weights, w);
-          if (pose.rotation) slerp(n.rotation, n.rotation.slice(), pose.rotation, w);
+          if (pose.rotation) slerp(n.rotation, (held.set(n.rotation), held), pose.rotation, w);
         } else {
           const base = layer.reference?.get(i);
           if (pose.translation && base?.translation)
@@ -280,7 +309,7 @@ export function createMixer(model) {
       if (r.translation) lerpFrom(n.translation, r.translation, sum);
       if (r.scale) lerpFrom(n.scale, r.scale, sum);
       if (r.weights) lerpFrom(n.weights, r.weights, sum);
-      if (r.rotation) slerp(n.rotation, r.rotation, n.rotation.slice(), sum);
+      if (r.rotation) slerp(n.rotation, r.rotation, (held.set(n.rotation), held), sum);
     });
   }
   return {
@@ -295,6 +324,8 @@ export function createMixer(model) {
 
 /** @param {Layer} layer */
 const rank = layer => (layer.mode === 'additive' ? 2 : layer.mask ? 1 : 0);
+/** @param {Layer} a @param {Layer} b */
+const byRank = (a, b) => rank(a) - rank(b);
 
 /** @param {Float32Array} out @param {Float32Array} to @param {number} t */
 function lerp(out, to, t) {

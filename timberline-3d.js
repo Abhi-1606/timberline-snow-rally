@@ -16,6 +16,7 @@ import { buildTimberlineTerrain } from './timberline-terrain.js';
 import { postFrag, quadVert, sceneFragment, shadowFrag, shadowVert, skyFrag, vertexSource } from './timberline-shaders.js';
 import { createWorkshop } from './timberline-workshop.js';
 import { createModels } from './timberline-models.js';
+import { createPeople, CROWD_CHEER, CROWD_IDLE, MARSHAL_IDLE } from './timberline-people.js';
 import { manifest } from './assets/manifest.js';
 export const createTimberline3D = function (canvas, course) {
   let engine = createTimberlineRenderer(canvas, course);
@@ -68,6 +69,11 @@ export const createTimberline3D = function (canvas, course) {
       add: (id, files) => engine?.models.add(id, files),
       has: id => Boolean(engine?.models.has(id)),
       lodFor: (radius, distance) => engine?.models.lodFor(radius, distance) ?? 0
+    },
+    people: {
+      ready: () => Boolean(engine?.people.ready()),
+      drawn: () => engine?.people.drawn() ?? { crowd: 0, crew: 0 },
+      look: (role, seed) => engine?.people.look(role, seed) ?? null
     }
   };
 };
@@ -697,8 +703,19 @@ function createTimberlineRenderer(canvas, course) {
   }
 
   function triangle(out, a, b, c, color) {
-    const normal = unit(cross(subtract(b, a), subtract(c, a)));
-    const brightness = 0.79 + Math.max(0, normal[0] * -0.38 + normal[1] * 0.83 + normal[2] * -0.39) * 0.21;
+    // The face normal, worked out inline so building scenery makes no temporary arrays.
+    const ux = b[0] - a[0],
+      uy = b[1] - a[1],
+      uz = b[2] - a[2],
+      vx = c[0] - a[0],
+      vy = c[1] - a[1],
+      vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy,
+      ny = uz * vx - ux * vz,
+      nz = ux * vy - uy * vx;
+    const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    const light = length ? (nx * -0.38 + ny * 0.83 + nz * -0.39) / length : 0;
+    const brightness = 0.79 + Math.max(0, light) * 0.21;
     const r = color[0] * brightness,
       g = color[1] * brightness,
       l = color[2] * brightness;
@@ -1155,7 +1172,11 @@ function createTimberlineRenderer(canvas, course) {
       gl.enableVertexAttribArray(roadAttribute);
       gl.vertexAttribPointer(roadAttribute, 3, gl.FLOAT, false, 0, 0);
     }
-    gl.drawArrays(mode, 0, net.count);
+    // Deformed model parts (people, animated bodies) are drawn from an index buffer.
+    if (net.index) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, net.index.buffer);
+      gl.drawElements(mode, net.index.count, net.index.type, 0);
+    } else gl.drawArrays(mode, 0, net.count);
     drawing++;
     if (net.roadBuffer) gl.disableVertexAttribArray(roadAttribute);
     if (net.normalBuffer) gl.disableVertexAttribArray(normalAttribute);
@@ -1163,10 +1184,70 @@ function createTimberlineRenderer(canvas, course) {
 
   // glTF models from assets/manifest.json. A car, truck or person without one keeps its procedural mesh.
   const models = createModels({ gl, mesh, upload3, upload, draw, release });
-  models.loadManifest(manifest, document.baseURI);
+  const manifestLoaded = models.loadManifest(manifest, document.baseURI);
   const modelCopies = new WeakMap();
   const modelId = car => car?.spec?.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const wheelNodes = ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr'];
+  // People from the people kit; each spectator, marshal and crew member keeps one dressed copy.
+  const people = createPeople(models);
+  // Ready the people kit (clips, buffers) as soon as the models arrive, not when the first person comes into view.
+  manifestLoaded.then(() => people.ready());
+  const crowd = new Map(),
+    crew = new WeakMap();
+  let crowdTime = null;
+  // How many people the kit drew in the last frame, for tests and the performance overlay.
+  const peopleDrawn = { crowd: 0, crew: 0 };
+  // Draws one spectator or marshal from the landscape. Returns false when the kit is not loaded.
+  function drawCrowdMember(p, dt, eye, car, world = 2) {
+    if (p.seed == null || !people.ready()) return false;
+    let who = crowd.get(p.seed);
+    if (!who) crowd.set(p.seed, (who = people.person(p.marshal ? 'marshal' : 'spectator', p.seed)));
+    if (!who) return false;
+    const distance = Math.hypot(p.position[0] - eye[0], p.position[1] - eye[1], p.position[2] - eye[2]);
+    // People cheer while a car is close, and stand about otherwise.
+    const near = car && Math.hypot(p.position[0] - car[0], p.position[2] - car[2]) < 45;
+    const list = near ? CROWD_CHEER : p.marshal ? MARSHAL_IDLE : CROWD_IDLE;
+    // The landscape's facing is the procedural figures' back; models face the other way, towards the road.
+    const facing = [-p.forward[0], -p.forward[1], -p.forward[2]],
+      side = [-p.right[0], -p.right[1], -p.right[2]];
+    // Half the spectators throw their arms up while a car is close; the rest nod or watch.
+    const wave = near && !p.marshal && Math.floor(p.seed * 13) % 2 === 0 ? 1 : 0;
+    if (
+      people.draw(who, list[Math.floor(p.seed * 7) % list.length], dt, p.position, side, up, facing, {
+        distance,
+        bias: world === 0 ? 0.4 : 0.7,
+        wave
+      })
+    )
+      peopleDrawn.crowd++;
+    return true;
+  }
+  // Draws a recovery crew member or the driver from the kit, playing what their pose says they are doing.
+  function drawCrewMember(actor, role, seed, pose, floor, right, forward, elapsed, motion, distance) {
+    if (!people.ready()) return false;
+    let who = crew.get(actor);
+    if (!who || who.role !== role) crew.set(actor, (who = people.person(role, seed)));
+    if (!who) return false;
+    const dt = motion && who.last != null ? clamp((elapsed - who.last) / 1000, 0, 0.1) : 0;
+    who.last = elapsed;
+    const { stride, kneel, action, strength } = pose;
+    const busy = strength > 0.5 ? action : '';
+    const clip =
+      kneel > 0.5
+        ? 'kneel'
+        : busy === 'carry'
+          ? 'carry'
+          : busy === 'winch'
+            ? 'interact'
+            : busy === 'wave' || busy === 'guide'
+              ? 'cheer'
+              : stride > 0.15
+                ? 'walk'
+                : 'idle';
+    if (people.draw(who, clip, dt, floor, right, up, forward, { distance, speed: clip === 'walk' ? clamp(stride * 1.2, 0.6, 1.4) : 1 }))
+      peopleDrawn.crew++;
+    return true;
+  }
   // Draws a car from its model, with each wheel node steered and spun. Returns false when the car has no model.
   function drawModelCar(car, origin, right, up, forward, steer, spins, distance) {
     const id = modelId(car);
@@ -1814,6 +1895,7 @@ function createTimberlineRenderer(canvas, course) {
   }
 
   function drawRecovery(job, elapsed, motion) {
+    peopleDrawn.crew = 0;
     if (!job?.truck || job.phase === 'dispatch') return;
     const pose = job.truck,
       estimate = job.distance;
@@ -1957,6 +2039,11 @@ function createTimberlineRenderer(canvas, course) {
       if (!actor) return;
       const dir = [Math.sin(actor.yaw), 0, Math.cos(actor.yaw)],
         across = unit(cross(up, dir));
+      const role = suit === rescue.driver ? 'driver' : 'recovery',
+        seed = suit === rescue.driver ? 303 : suit === rescue.crew2 ? 202 : 101;
+      const feet = [actor.x, ground(actor) + lift, actor.z];
+      const away = eye ? Math.hypot(feet[0] - eye[0], feet[1] - eye[1], feet[2] - eye[2]) : 10;
+      if (drawCrewMember(actor, role, seed, pose, feet, across, dir, elapsed, motion, away)) return;
       const { stride, kneel, phase, action, strength } = pose;
       // Kneeling puts the left knee on the snow and the right foot in front.
       const hips = 0.79 - kneel * 0.37 + Math.abs(Math.cos(phase)) * stride * 0.035;
@@ -2855,9 +2942,12 @@ function createTimberlineRenderer(canvas, course) {
       upload(sceneryMesh, life.solid.data.subarray(0, life.solid.length));
       draw(sceneryMesh, origin, east, up, north);
     }
+    const crowdDt = motion && crowdTime != null ? clamp((elapsed - crowdTime) / 1000, 0, 0.1) : 0;
+    crowdTime = elapsed;
+    peopleDrawn.crowd = 0;
     for (let i = 0; i < life.shown; i++) {
       const p = life.people[i];
-      draw(p.net, p.position, p.right, up, p.forward);
+      if (!drawCrowdMember(p, crowdDt, eye, playerPosition, o.world)) draw(landscape.figureOf(p), p.position, p.right, up, p.forward);
     }
     const gateDepth = dot(subtract(center(0), eye), viewForward);
     if (gateDepth > 10) {
@@ -3200,7 +3290,8 @@ function createTimberlineRenderer(canvas, course) {
         : null,
     solidNear: point => landscape.nearby(point[0], point[2]),
     // Models that are drawn instead of procedural meshes; tests add generated ones.
-    models: { add: (id, files) => models.add(id, files), has: id => models.has(id), lodFor: models.lodFor }
+    models: { add: (id, files) => models.add(id, files), has: id => models.has(id), lodFor: models.lodFor },
+    people: { ready: () => people.ready(), drawn: () => ({ ...peopleDrawn }), look: (role, seed) => people.lookFor(role, seed) }
   };
   // Anything that needs the world finishes loading it first.
   for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(api)))

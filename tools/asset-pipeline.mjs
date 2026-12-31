@@ -2,7 +2,7 @@
 // LODs, compresses meshes (meshoptimizer) and textures (KTX2), and checks every shipped asset against its budget.
 // tools/assets.mjs runs it from the command line; tests/unit/assets.test.js runs it on generated models.
 import { createHash } from 'node:crypto';
-import { NodeIO } from '@gltf-transform/core';
+import { Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { dedup, prune, simplify, weld, meshopt, textureCompress } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
@@ -18,12 +18,14 @@ export const budgets = {
   prop: { triangles: [5000, 1500, 500], texture: 1024 },
   tree: { triangles: [8000, 2500, 600], texture: 1024 },
   surface: { triangles: [0, 0, 0], texture: 2048 },
-  sky: { triangles: [0, 0, 0], texture: 2048 }
+  sky: { triangles: [0, 0, 0], texture: 2048 },
+  // Animation clips with a skeleton and no mesh.
+  clips: { triangles: [0, 0, 0], texture: 0 }
 };
 /** Everything one race may load on the Medium preset. */
 export const raceBudgetBytes = 60 * 1024 * 1024;
 /** Raised when the pipeline itself changes, so every output is made again. */
-export const pipelineVersion = 1;
+export const pipelineVersion = 2;
 
 let io = null;
 async function reader() {
@@ -104,12 +106,20 @@ export async function buildModel(source, kind) {
   const lods = [],
     counts = [];
   for (let level = 0; level < 3; level++) {
-    const document = await io.readBinary(source);
+    let document = await read(io, source);
     await document.transform(dedup(), weld(), prune());
     const full = triangles(document);
-    // LOD 0 keeps every triangle the artist made; the others aim for the budget's count.
+    // LOD 0 keeps every triangle the artist made; the others aim for the budget's count, accepting more error
+    // when small parts (eyes, hair) will not simplify far enough otherwise.
     const target = level === 0 ? full : Math.min(full, budget.triangles[level]);
-    if (target < full) await document.transform(simplify({ simplifier: MeshoptSimplifier, ratio: target / full, error: 0.02 }));
+    for (const error of [0.02, 0.05, 0.1, 0.25]) {
+      if (target >= full || triangles(document) <= target) break;
+      if (error > 0.02) {
+        document = await read(io, source);
+        await document.transform(dedup(), weld(), prune());
+      }
+      await document.transform(simplify({ simplifier: MeshoptSimplifier, ratio: target / full, error }));
+    }
     await document.transform(
       textureCompress({
         encoder: sharp,
@@ -124,6 +134,22 @@ export async function buildModel(source, kind) {
     lods.push(await io.writeBinary(document));
   }
   return { lods, triangles: counts };
+}
+
+/** Reads a .glb with the pipeline's quiet logger. */
+async function read(io, bytes) {
+  const document = await io.readBinary(bytes);
+  document.setLogger(new Logger(Logger.Verbosity.WARN));
+  return document;
+}
+
+/** Compresses a .glb that needs no LODs, such as animation clips. @param {Uint8Array} source */
+export async function compressOnly(source) {
+  const io = await reader();
+  const document = await read(io, source);
+  document.createExtension(EXTMeshoptCompression).setRequired(true);
+  await document.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  return io.writeBinary(document);
 }
 
 /** Replaces a model's PNG and JPEG textures with KTX2 ones (KHR_texture_basisu). */

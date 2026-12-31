@@ -1,6 +1,6 @@
 # Asset shopping list
 
-The game is complete without anything on this page. Each item replaces a generated sound with a real recording.
+The game is complete without anything on this page. Each item replaces something the game makes itself (a generated sound, painted-on clothes) with a real recording or a finer model.
 
 ## How to add a recording
 
@@ -42,3 +42,14 @@ No free, complete set turned up. The options are:
 ## Not suitable: Sonniss GDC bundles
 
 The current Sonniss licence (version 2.0, 27 August 2026) allows use in commercial projects but forbids supplying the sounds to other people as files. This project's code and assets sit in a repository and are served as plain files, so the bundles cannot be used here. They are also 9 to 48 GB each.
+
+## People
+
+The people in the game are two free CC0 base characters, Quaternius's Universal Base Characters (Standard), and 20 clips from his Universal Animation Libraries 1 and 2. `npm run assets:fetch` downloads all of them without an account. The free characters wear underwear and have one hairstyle each. The asset build paints clothing onto their skin from the bone weights and puffs it out, and the game colours every copy differently. These would look better:
+
+| What | Where | Cost | Why |
+| --- | --- | --- | --- |
+| Universal Base Characters, Source version | [quaternius.com](https://quaternius.com) / [Patreon](https://www.patreon.com/quaternius) | Paid | Facial and body-shape keys for more varied faces and builds, plus more hairstyles. Same skeleton, so no other change is needed. |
+| Real clothing meshes (winter jackets, hi-vis vests, overalls, race suits, helmets, beanies) on the same skeleton | Quaternius outfit packs, or made in Blender | Paid or own work | Proper folds and silhouettes instead of painted, puffed-out skin |
+| MPFB 2 humans (the brief's first choice) | [static.makehumancommunity.org/mpfb](https://static.makehumancommunity.org/mpfb.html), CC0 output | Free, needs Blender 4.2+ | This Mac has no Blender. MPFB's game-engine rig can be renamed to the bones in `tools/people.mjs` (`rigifyName` shows how), and its clothes and faces are much more varied. |
+| Animation Library 1 for the Unreal skeleton | Already in the free zip, but only as FBX | Free, needs Blender or FBX2glTF to convert | It would skip the retargeting step for library 1. The glTF version is retargeted, which works but isn't exact for fingers. |

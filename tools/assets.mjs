@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   budgets,
   buildModel,
+  compressOnly,
   hash,
   inspectModel,
   ktx2Size,
@@ -17,6 +18,7 @@ import {
   textureToKTX2
 } from './asset-pipeline.mjs';
 import { credits } from '../assets/credits.js';
+import { bakePerson, retargetClips, rigifyName } from './people.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...parts) => path.join(root, ...parts);
@@ -36,7 +38,11 @@ for (const asset of sources.assets) {
     if (!manifest.assets[asset.id]) problems.push(asset.id + ': original missing and never built (run npm run assets:fetch)');
     continue;
   }
-  const sourceHash = hash(Buffer.concat(present.map(([, file]) => fs.readFileSync(at('assets/source', file)))));
+  // Settings that change the output (which clips, which bones) count as part of the source.
+  // So does the people tool for people and clips, so a change in how they are baked makes them again.
+  const tool = ['person', 'clips'].includes(asset.type) ? hash(fs.readFileSync(at('tools/people.mjs'))) : null;
+  const settings = Buffer.from(JSON.stringify([asset.clips ?? null, asset.rename ?? null, tool]));
+  const sourceHash = hash(Buffer.concat([...present.map(([, file]) => fs.readFileSync(at('assets/source', file))), settings]));
   for (const [role, file] of present) {
     const expected = asset.sha256?.[role];
     if (expected && hash(fs.readFileSync(at('assets/source', file))) !== expected)
@@ -46,14 +52,29 @@ for (const asset of sources.assets) {
   if (known?.source === sourceHash && known.pipeline === pipelineVersion && known.outputs.every(o => fs.existsSync(at('assets', o.file))))
     continue;
   const outputs = [];
-  if (asset.type === 'model') {
-    const { lods, triangles } = await buildModel(new Uint8Array(fs.readFileSync(at('assets/source', asset.files.model))), asset.kind);
+  const original = role => new Uint8Array(fs.readFileSync(at('assets/source', asset.files[role])));
+  if (asset.type === 'model' || asset.type === 'person') {
+    // A person is baked first: texture colours into its vertices, clothing regions, puffed-out clothes.
+    const model = asset.type === 'person' ? await bakePerson(original('model')) : original('model');
+    const { lods, triangles } = await buildModel(model, asset.kind);
     fs.mkdirSync(at('assets/models'), { recursive: true });
     lods.forEach((bytes, lod) => {
       const file = 'models/' + asset.id + (lod ? '-lod' + lod : '') + '.glb';
       fs.writeFileSync(at('assets', file), bytes);
       outputs.push({ file, lod, triangles: triangles[lod], bytes: bytes.length });
     });
+  } else if (asset.type === 'clips') {
+    // Clips from each library, retargeted onto the skeleton file's bones.
+    const libraries = Object.entries(asset.clips).map(([role, clips]) => ({
+      bytes: original(role),
+      rename: asset.rename?.[role] === 'rigify' ? rigifyName : undefined,
+      clips
+    }));
+    const bytes = await compressOnly(await retargetClips(original('skeleton'), libraries));
+    fs.mkdirSync(at('assets/models'), { recursive: true });
+    const file = 'models/' + asset.id + '.glb';
+    fs.writeFileSync(at('assets', file), bytes);
+    outputs.push({ file, lod: 0, triangles: 0, bytes: bytes.length });
   } else if (asset.type === 'texture') {
     fs.mkdirSync(at('assets/textures'), { recursive: true });
     for (const [role, file] of present) {
@@ -69,7 +90,9 @@ for (const asset of sources.assets) {
     problems.push(asset.id + ': no pipeline for type "' + asset.type + '" yet');
     continue;
   }
-  manifest.assets[asset.id] = { kind: asset.kind, type: asset.type, source: sourceHash, pipeline: pipelineVersion, outputs };
+  // The game loads people and clips through the model library too.
+  const type = asset.type === 'texture' ? 'texture' : 'model';
+  manifest.assets[asset.id] = { kind: asset.kind, type, source: sourceHash, pipeline: pipelineVersion, outputs };
   built++;
 }
 for (const id of Object.keys(manifest.assets)) if (!sources.assets.some(a => a.id === id)) delete manifest.assets[id];

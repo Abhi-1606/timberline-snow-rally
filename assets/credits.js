@@ -57,6 +57,33 @@ export const credits = [
     ]
   },
   {
+    group: 'People',
+    items: [
+      {
+        what: 'Spectators, marshals, crews, drivers and co-drivers: dressed, coloured and sized by the game',
+        files: ['models/person-*.glb'],
+        title: 'Universal Base Characters',
+        author: 'Quaternius',
+        source: 'https://quaternius.itch.io/universal-base-characters',
+        licence: 'CC0-1.0',
+        licenceFile: 'licenses/universal-base-characters.txt',
+        changes: 'Texture colours baked into the vertices, clothing painted and puffed out, eyelashes removed, levels of detail made',
+        date: '2026-12-31'
+      },
+      {
+        what: 'How people stand, walk, kneel, carry, cheer and drive',
+        files: ['models/people-clips.glb'],
+        title: 'Universal Animation Library',
+        author: 'Quaternius',
+        source: 'https://quaternius.com/packs/universalanimationlibrary.html (libraries 1 and 2, from OpenGameArt)',
+        licence: 'CC0-1.0',
+        licenceFile: 'licenses/universal-animation-library.txt',
+        changes: '20 clips chosen; library 1 retargeted from its own skeleton onto the characters\' skeleton',
+        date: '2026-12-31'
+      }
+    ]
+  },
+  {
     group: 'Pictures',
     items: [
       {

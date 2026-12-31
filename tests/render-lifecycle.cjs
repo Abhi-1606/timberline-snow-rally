@@ -37,7 +37,14 @@ const assert = require('node:assert/strict');
       );
     await click('setup');
     await drawn();
-    const baseline = await buffers();
+    // Models (people) load in the background and add their buffers once; start counting when that has settled.
+    let baseline = await buffers();
+    for (let i = 0; i < 30; i++) {
+      await drawn();
+      const now = await buffers();
+      if (now === baseline && i > 2) break;
+      baseline = now;
+    }
     for (let i = 0; i < 3; i++)
       for (let track = 1; track <= 5; track++) {
         await click('track-' + (track % 5));

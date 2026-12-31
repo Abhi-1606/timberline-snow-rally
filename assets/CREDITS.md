@@ -46,8 +46,15 @@ All cars, in 3D and in the version without WebGL, are drawn by the game's own co
 | `track-*.jpg` | Track previews on the Quick Race screen, captured from the game itself | Part of this project |
 | `timberline-icon.png` | Browser tab icon, drawn for this project | Part of this project |
 
+## People
+
+| Used for | Title and author | Source | Licence | Changes |
+| --- | --- | --- | --- | --- |
+| Spectators, marshals, recovery and rescue crews, tow-truck drivers, drivers and co-drivers (`models/person-*.glb`) | "Universal Base Characters" (Standard) by Quaternius | [itch.io](https://quaternius.itch.io/universal-base-characters), free download, 31 December 2026 | CC0 1.0 (`licenses/universal-base-characters.txt`) | Texture colours baked into the vertices; clothing regions painted from the bone weights and puffed out; eyelashes removed; levels of detail made. The game dresses, colours and sizes every copy. |
+| Standing, walking, kneeling, carrying, cheering and driving (`models/people-clips.glb`) | "Universal Animation Library" and "Universal Animation Library 2" (Standard) by Quaternius | [OpenGameArt: library 1](https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip), [library 2](https://opengameart.org/sites/default/files/universal_animation_library_2standard.zip), 31 December 2026 | CC0 1.0 (`licenses/universal-animation-library.txt`, `licenses/universal-animation-library-2.txt`) | 20 clips chosen; library 1 retargeted from its own skeleton onto the characters' skeleton |
+
 ## Models, textures and skies
 
-None yet. They are made from the originals in `source/` by `npm run assets`, which compresses them, makes their
+No others yet. They are made from the originals in `source/` by `npm run assets`, which compresses them, makes their
 levels of detail and checks their budgets. See `docs/ART.md`. Each one will be listed here and in `credits.js` with its
 author, source, licence and download date.

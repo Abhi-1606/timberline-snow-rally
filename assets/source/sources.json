@@ -1,4 +1,74 @@
 {
   "version": 1,
-  "assets": []
+  "assets": [
+    {
+      "id": "person-male",
+      "kind": "person",
+      "type": "person",
+      "files": { "model": "people/ubc-male.glb" },
+      "url": { "model": "itch:quaternius/universal-base-characters#22245545" },
+      "extract": { "model": "Exports/Godot - UE/Male.glb" },
+      "sha256": { "model": "44fa0157c61ac8cba1fac4174674dbd8b21a6d4ae8e64613be26be0a0e62c7c3" },
+      "credit": "Universal Base Characters"
+    },
+    {
+      "id": "person-female",
+      "kind": "person",
+      "type": "person",
+      "files": { "model": "people/ubc-female.glb" },
+      "url": { "model": "itch:quaternius/universal-base-characters#22245545" },
+      "extract": { "model": "Exports/Godot - UE/Female.glb" },
+      "sha256": { "model": "234776fe8e9a939642f80120153ae4c7287ae7f43ed15bc14a23bde3db79a184" },
+      "credit": "Universal Base Characters"
+    },
+    {
+      "id": "people-clips",
+      "kind": "clips",
+      "type": "clips",
+      "files": { "skeleton": "people/ubc-male.glb", "ual1": "people/ual1.glb", "ual2": "people/ual2.glb" },
+      "url": {
+        "skeleton": "itch:quaternius/universal-base-characters#22245545",
+        "ual1": "https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip",
+        "ual2": "https://opengameart.org/sites/default/files/universal_animation_library_2standard.zip"
+      },
+      "extract": {
+        "skeleton": "Exports/Godot - UE/Male.glb",
+        "ual1": "Animation Library[Standard]/Godot/AnimationLibrary_Godot_Standard.glb",
+        "ual2": "Universal Animation Library 2 [Standard]/Unreal-Godot/UAL2_Standard.glb"
+      },
+      "sha256": {
+        "skeleton": "44fa0157c61ac8cba1fac4174674dbd8b21a6d4ae8e64613be26be0a0e62c7c3",
+        "ual1": "1b7bf67866360665426bb99e4c71bd619f19b408453c24e30f0c3071601eee5c",
+        "ual2": "0815dd05531cae9bc313fc9c0ba81330bc72f8e19ec45f73738e74ddc5796a43"
+      },
+      "rename": { "ual1": "rigify" },
+      "clips": {
+        "ual1": {
+          "idle": "Idle_Loop",
+          "walk": "Walk_Loop",
+          "jog": "Jog_Fwd_Loop",
+          "drive": "Driving_Loop",
+          "kneel": "Fixing_Kneeling",
+          "talk": "Idle_Talking_Loop",
+          "push": "Push_Loop",
+          "interact": "Interact",
+          "pickup": "PickUp_Table",
+          "sit": "Sitting_Idle_Loop",
+          "crouch": "Crouch_Idle_Loop"
+        },
+        "ual2": {
+          "folded": "Idle_FoldArms_Loop",
+          "cheer": "Idle_Rail_Call",
+          "rail": "Idle_Rail_Loop",
+          "phone": "Idle_TalkingPhone_Loop",
+          "lantern": "Idle_Lantern_Loop",
+          "carry": "Walk_Carry_Loop",
+          "yes": "Yes",
+          "no": "Idle_No_Loop",
+          "drink": "Consume"
+        }
+      },
+      "credit": "Universal Animation Library"
+    }
+  ]
 }
