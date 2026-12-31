@@ -86,7 +86,16 @@ function ready(page) {
     const own = page[name].bind(page);
     page[name] = async (...input) => {
       if (name === 'goto') input[0] = served(input[0]);
-      const reply = await own(...input);
+      let reply;
+      try {
+        reply = await own(...input);
+      } catch (error) {
+        // On slow machines (the CI runners) a reload can be aborted while the page is still busy navigating;
+        // let it settle and try once more.
+        if (!/ERR_ABORTED|frame was detached/.test(String(error?.message))) throw error;
+        await page.waitForLoadState('load').catch(() => {});
+        reply = await own(...input);
+      }
       await drawn();
       return reply;
     };
