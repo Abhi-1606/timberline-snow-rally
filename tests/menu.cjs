@@ -1,5 +1,5 @@
 // Build 20 start: the title screen, the main menu, its car arrows, credits, modes and the daily challenge.
-const { args, launch } = require('./support/browser.cjs');
+const { args, launch, software } = require('./support/browser.cjs');
 const { loose } = require('./support/loose.cjs');
 const { pathToFileURL } = require('node:url');
 const { readFileSync } = require('node:fs');
@@ -68,7 +68,9 @@ dailyRules();
       problems = [];
     page.on('pageerror', e => problems.push(e.message));
     page.on('console', m => {
-      if (['error', 'warning'].includes(m.type()) && !/ReadPixels/.test(m.text())) problems.push(m.text());
+      // Chromium's software renderer reads every WebGL frame back to show it, and says so even for a blank WebGL page,
+      // so that one warning is expected there. With a graphics processor the game must cause none.
+      if (['error', 'warning'].includes(m.type()) && !(software && /ReadPixels/.test(m.text()))) problems.push(m.text());
     });
     await page.route('**/game.js', route => route.fulfill({ contentType: 'text/javascript', body: game }));
     await page.goto(url + query);

@@ -46,6 +46,10 @@ const fs = require('node:fs');
           .readFileSync('timberline-3d.js', 'utf8')
           .replace(loose('    mirrorTime=now;'), '    mirrorTime=now;window.mirrorFrames=(window.mirrorFrames||0)+1;')
           .replace(
+            loose('      gl.uniform1i(uniforms.Mirror, 2);'),
+            '      gl.uniform1i(uniforms.Mirror, 2);window.mirrorGlass=(window.mirrorGlass||0)+1;'
+          )
+          .replace(
             loose('    gl.viewport(0,0,w,h);\n    gl.uniform3fv(uniforms.Eye,eye);'),
             '    gl.viewport(0,0,w,h);\n    window.mirrorGLError=gl.getError();gl.uniform3fv(uniforms.Eye,eye);'
           )
@@ -122,6 +126,10 @@ const fs = require('node:fs');
     const before = await p.evaluate(() => window.mirrorFrames);
     await p.drawn(20);
     assert.equal(await p.evaluate(() => window.mirrorFrames), before, 'no mirror views without reflections');
+    // They show dark tinted glass instead, not the mirror's texture coordinates as a red-to-green strip.
+    const glass = await p.evaluate(() => window.mirrorGlass ?? 0);
+    await p.drawn(4);
+    assert(glass > 0 && (await p.evaluate(() => window.mirrorGlass)) > glass, 'mirrors are drawn as plain glass');
     await p.evaluate(() => qa08.reflections(true));
     await p.evaluate(() => qa08.impact(42, { nx: 0, nz: -1, type: 'tree' }));
     const damage = await info();

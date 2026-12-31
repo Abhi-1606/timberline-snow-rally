@@ -2,7 +2,12 @@
 
 // A software renderer draws with the lite scene shader and no post pass (timberline-3d.js, timberline-shaders.js),
 // so these switches change nothing there and are only checked on a GPU.
-const gpuOnly = require('./support/browser.cjs').software ? ['roughness', 'reflection', 'sss', 'volumetric', 'motionBlur', 'grade'] : [];
+// The software renderer's short shader leaves these out on purpose, so there they cannot change the picture. That
+// includes terrain detail ("noise"), which only the full shader draws: without a graphics processor its checks used
+// to pass or fail by a pixel of random difference.
+const gpuOnly = require('./support/browser.cjs').software
+  ? ['noise', 'roughness', 'reflection', 'sss', 'volumetric', 'motionBlur', 'grade']
+  : [];
 
 // Formerly tests/build18.cjs.
 async function part1() {

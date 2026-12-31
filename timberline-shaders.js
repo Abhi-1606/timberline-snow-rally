@@ -85,7 +85,8 @@ const fullFragment = derivatives =>
     varying vec4 vLightPos;
     varying vec3 vRoad;
     uniform float uOpacity;
-    uniform bool uMirror;
+    // 1: a live mirror showing uReflection; 2: plain dark mirror glass when the live view is off (Low).
+    uniform int uMirror;
     uniform sampler2D uReflection,uSnowNormal,uRoadNormal,uShadowMap,uRoadData,uMaterials,uNoise;
     // Image-based light from a real sky (timberline-sky.js): two pictures of eight blur levels, blended by uEnvMix.
     uniform sampler2D uEnvA,uEnvB;
@@ -204,7 +205,15 @@ const fullFragment = derivatives =>
       return vec3(1.0,.94,.82)*glow*2.6*(.35+.65*max(0.0,dot(N,-normalize(rel))+.35));
     }
     void main(){
-      if(uMirror){gl_FragColor=vec4(texture2D(uReflection,vColor.xy).rgb*.92+vec3(.012,.018,.024),1.0);return;}
+      if(uMirror==1){gl_FragColor=vec4(texture2D(uReflection,vColor.xy).rgb*.92+vec3(.012,.018,.024),1.0);return;}
+      if(uMirror==2){
+        // Tinted glass: almost black, with a faint, soft reflection of the sky that brightens towards grazing angles.
+        vec3 E=normalize(uEye-vWorld),G=dot(vNormal,vNormal)>.2?normalize(vNormal):E;
+        if(dot(G,E)<0.0)G=-G;
+        float edge=pow(1.0-max(0.0,dot(G,E)),3.0);
+        vec3 sky=environment(reflect(-E,G),.35)*(.07+.25*edge);
+        finish(vec3(.010,.013,.017)+sky,0.0,1.0,E);return;
+      }
       vec3 V=normalize(uEye-vWorld);
       if(uSnow){
         vec2 q=gl_PointCoord-.5;float r=length(q);

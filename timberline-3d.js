@@ -1849,7 +1849,11 @@ function createTimberlineRenderer(canvas, course) {
       gl.uniform1i(uniforms.Mirror, 1);
       draw(cockpit.mirrors, position, right, vertical, forward);
       gl.uniform1i(uniforms.Mirror, 0);
-    } else draw(cockpit.mirrors, position, right, vertical, forward);
+    } else {
+      gl.uniform1i(uniforms.Mirror, 2);
+      draw(cockpit.mirrors, position, right, vertical, forward);
+      gl.uniform1i(uniforms.Mirror, 0);
+    }
     const revs = timberlinePhysics.rpm(player);
     gl.uniform1f(uniforms.Display, 1);
     for (let i = 0; i < 8; i++)
