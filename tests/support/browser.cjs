@@ -4,7 +4,13 @@ const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const software = process.env.TIMBERLINE_SOFTWARE === '1' || process.platform !== 'darwin';
-const args = ['--enable-unsafe-swiftshader', ...(software ? [] : ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'])];
+// Audio runs on a timer instead of a sound card, so tests are silent and behave the same with no speakers or a stalled
+// audio device (as on CI machines).
+const args = [
+  '--enable-unsafe-swiftshader',
+  '--disable-audio-output',
+  ...(software ? [] : ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'])
+];
 const folder = join(process.env.TIMBERLINE_SHOTS || tmpdir(), 'timberline-tests');
 mkdirSync(folder, { recursive: true });
 

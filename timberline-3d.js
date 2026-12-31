@@ -15,6 +15,8 @@ import { buildTimberlineLandscape } from './timberline-landscape.js';
 import { buildTimberlineTerrain } from './timberline-terrain.js';
 import { postFrag, quadVert, sceneFragment, shadowFrag, shadowVert, skyFrag, vertexSource } from './timberline-shaders.js';
 import { createWorkshop } from './timberline-workshop.js';
+import { createModels } from './timberline-models.js';
+import { manifest } from './assets/manifest.js';
 export const createTimberline3D = function (canvas, course) {
   let engine = createTimberlineRenderer(canvas, course);
   if (!engine) return null;
@@ -60,7 +62,13 @@ export const createTimberline3D = function (canvas, course) {
     playerScreen: () => engine?.playerScreen() ?? null,
     viewState: () => engine?.viewState() ?? { mode: 'chase', veil: 0 },
     eyeState: () => engine?.eyeState() ?? null,
-    solidNear: point => engine?.solidNear(point) ?? []
+    solidNear: point => engine?.solidNear(point) ?? [],
+    // A restored WebGL context loads the manifest's models again; models added by hand must be added again.
+    models: {
+      add: (id, files) => engine?.models.add(id, files),
+      has: id => Boolean(engine?.models.has(id)),
+      lodFor: (radius, distance) => engine?.models.lodFor(radius, distance) ?? 0
+    }
   };
 };
 
@@ -1151,6 +1159,41 @@ function createTimberlineRenderer(canvas, course) {
     drawing++;
     if (net.roadBuffer) gl.disableVertexAttribArray(roadAttribute);
     if (net.normalBuffer) gl.disableVertexAttribArray(normalAttribute);
+  }
+
+  // glTF models from assets/manifest.json. A car, truck or person without one keeps its procedural mesh.
+  const models = createModels({ gl, mesh, upload3, upload, draw, release });
+  models.loadManifest(manifest, document.baseURI);
+  const modelCopies = new WeakMap();
+  const modelId = car => car?.spec?.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const wheelNodes = ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr'];
+  // Draws a car from its model, with each wheel node steered and spun. Returns false when the car has no model.
+  function drawModelCar(car, origin, right, up, forward, steer, spins, distance) {
+    const id = modelId(car);
+    if (!id || !models.has(id)) return false;
+    let copy = modelCopies.get(car);
+    if (!copy || copy.id !== id) {
+      models.dispose(copy);
+      copy = models.instance(id);
+      modelCopies.set(car, copy);
+    }
+    wheelNodes.forEach((name, i) => {
+      const node = copy.node(name);
+      if (!node) return;
+      const turn = (i < 2 ? steer : 0) / 2,
+        roll = spins[i] / 2;
+      // Steer about the upright, then spin about the axle.
+      node.rotation.set([
+        Math.cos(turn) * Math.sin(roll),
+        Math.sin(turn) * Math.cos(roll),
+        -Math.sin(turn) * Math.sin(roll),
+        Math.cos(turn) * Math.cos(roll)
+      ]);
+    });
+    setWear(car);
+    models.drawInstance(copy, origin, right, up, forward, { distance });
+    setWear(null);
+    return true;
   }
 
   let eye = null;
@@ -2907,6 +2950,9 @@ function createTimberlineRenderer(canvas, course) {
           draw(lod[car.livery], pose.position, pose.right, pose.row.up, pose.forward);
           setWear(null);
         } else {
+          const spins = [0, 1, 2, 3].map(i => car.wheelSpin?.[i] ?? car.wheels?.[i]?.angle ?? 0);
+          const far = Math.abs(car.distance - player.distance) / unitsPerMeter;
+          if (drawModelCar(car, pose.position, pose.right, pose.row.up, pose.forward, (car.steer ?? 0) * 0.46, spins, far)) continue;
           const model = rivalMesh(car.livery);
           drawShell(model, car, pose.position, pose.right, pose.row.up, pose.forward, elapsed);
           for (const { pivot, net } of model.wheels) {
@@ -2929,7 +2975,9 @@ function createTimberlineRenderer(canvas, course) {
           }
         }
       } else if (!interior) {
-        for (const { pivot, net } of vehicle.wheels) {
+        const spins = [0, 1, 2, 3].map(i => player.wheelSpin?.[i] ?? wheelSpin[i]);
+        const modelled = drawModelCar(player, bodyOrigin, bodyRight, bodyUp, bodyForward, player.crashed ? 0 : steering * 0.46, spins, 0);
+        for (const { pivot, net } of modelled ? [] : vehicle.wheels) {
           const axleDamage = player.damage?.suspension ?? 0;
           const tireDamage = player.damage?.tires ?? 0;
           const damagedSide = pivot.x < 0 ? (player.damage?.left ?? 0) : (player.damage?.right ?? 0);
@@ -2954,7 +3002,7 @@ function createTimberlineRenderer(canvas, course) {
             add(scale(roll, wheelC), scale(pose.row.up, -wheelS))
           );
         }
-        drawShell(vehicle, player, bodyOrigin, bodyRight, bodyUp, bodyForward, elapsed, frame.serviceCondition);
+        if (!modelled) drawShell(vehicle, player, bodyOrigin, bodyRight, bodyUp, bodyForward, elapsed, frame.serviceCondition);
         setWear(player, frame.serviceCondition);
         const braking = player.brake > 0.18 || player.handbrake > 0.25;
         if (braking || lampMode > 0.55) {
@@ -3150,7 +3198,9 @@ function createTimberlineRenderer(canvas, course) {
       eye && viewAim
         ? { eye: [...eye], aim: [...viewAim], fov: cameraFov, ground: snowHeight(eye, previousDistance), reach: chaseReach }
         : null,
-    solidNear: point => landscape.nearby(point[0], point[2])
+    solidNear: point => landscape.nearby(point[0], point[2]),
+    // Models that are drawn instead of procedural meshes; tests add generated ones.
+    models: { add: (id, files) => models.add(id, files), has: id => models.has(id), lodFor: models.lodFor }
   };
   // Anything that needs the world finishes loading it first.
   for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(api)))

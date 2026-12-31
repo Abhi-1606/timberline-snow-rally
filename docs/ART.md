@@ -22,7 +22,8 @@ checksum, and `npm run assets:fetch` downloads them again. Files made in Blender
 ## Units and axes
 
 - 1 unit is 1 metre.
-- Y is up. The front of a vehicle or person faces −Z in Blender's glTF export (+Y forward in Blender becomes −Z).
+- Y is up and the front of a vehicle or person faces +Z, as glTF expects. In Blender that means the front faces −Y
+  before export (the exporter turns Blender's −Y into glTF's +Z).
 - Apply all transforms (scale 1, rotation 0) before export.
 - Vehicles sit with their wheels on Y = 0, centred on X = 0. A person's origin is between the feet.
 

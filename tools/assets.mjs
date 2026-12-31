@@ -25,8 +25,9 @@ const report = [];
 
 // --- Build -----------------------------------------------------------------------------------------
 const sources = JSON.parse(fs.readFileSync(at('assets/source/sources.json'), 'utf8'));
-const manifestFile = at('assets/manifest.json');
-const manifest = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : { version: 1, assets: {} };
+// The manifest is a JavaScript module, so the game imports it as plain files and on any web server.
+const manifestFile = at('assets/manifest.js');
+const manifest = fs.existsSync(manifestFile) ? structuredClone((await import(manifestFile)).manifest) : { version: 1, assets: {} };
 let built = 0;
 for (const asset of sources.assets) {
   const files = Object.entries(asset.files);
@@ -72,7 +73,11 @@ for (const asset of sources.assets) {
   built++;
 }
 for (const id of Object.keys(manifest.assets)) if (!sources.assets.some(a => a.id === id)) delete manifest.assets[id];
-const text = JSON.stringify(manifest, null, 2) + '\n';
+const text =
+  '// Made by npm run assets: every game-ready model and texture, its budget kind, its source checksum and its files.\n' +
+  'export const manifest = ' +
+  JSON.stringify(manifest, null, 2) +
+  ';\n';
 if (!fs.existsSync(manifestFile) || fs.readFileSync(manifestFile, 'utf8') !== text) fs.writeFileSync(manifestFile, text);
 
 // --- Budgets ---------------------------------------------------------------------------------------
@@ -80,7 +85,7 @@ for (const [id, entry] of Object.entries(manifest.assets)) {
   for (const output of entry.outputs) {
     const file = at('assets', output.file);
     if (!fs.existsSync(file)) {
-      problems.push(output.file + ' is listed in assets/manifest.json but missing');
+      problems.push(output.file + ' is listed in assets/manifest.js but missing');
       continue;
     }
     const bytes = new Uint8Array(fs.readFileSync(file));
@@ -102,7 +107,7 @@ const shipped = [];
 })('assets');
 const items = credits.flatMap(group => group.items);
 const pattern = glob => new RegExp('^' + glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*') + '$');
-const own = new Set(['CREDITS.md', 'credits.js', 'manifest.json', 'audio/sounds.js']);
+const own = new Set(['CREDITS.md', 'credits.js', 'manifest.js', 'audio/sounds.js']);
 for (const file of shipped) {
   if (own.has(file) || file.startsWith('licenses/') || items.some(c => c.licenceFile === file)) continue;
   if (!items.some(c => c.files.some(f => pattern(f).test(file)))) problems.push('not credited in assets/credits.js: ' + file);

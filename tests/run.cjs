@@ -24,7 +24,15 @@ function run(file) {
       console.log((code === 0 ? 'ok   ' : 'FAIL ') + basename(file, '.cjs').padEnd(18) + ((Date.now() - started) / 1000).toFixed(0) + ' s');
       if (code !== 0) {
         failed.push(file);
-        console.log(Buffer.concat(output).toString().slice(-2500));
+        const tail = Buffer.concat(output).toString().slice(-2500);
+        console.log(tail);
+        // On GitHub Actions the failure also becomes an annotation, which can be read without signing in.
+        if (process.env.GITHUB_ACTIONS) {
+          const text = (code === null ? 'Timed out. ' : '') + tail.slice(-1500);
+          console.log(
+            '::error title=' + basename(file, '.cjs') + '::' + text.replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A')
+          );
+        }
       }
       done();
     });
