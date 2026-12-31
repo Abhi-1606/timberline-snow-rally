@@ -1,3 +1,4 @@
+// @ts-check
 import { rallyLog } from './rally-log.js';
 export const rallyInput = (() => {
   const mapping = { gas: 7, brake: 6, handbrake: 0, upshift: 5, downshift: 4, camera: 3, recover: 2, pause: 9 };
@@ -38,7 +39,9 @@ export const rallyInput = (() => {
     return Math.sign(raw) * Math.max(0, (Math.abs(raw) - dead) / (1 - dead));
   }
   function create() {
+    /** @type {Gamepad | null} */
     let pad = null,
+      /** @type {number[]} */
       last = [],
       armed = false,
       selection = -1;
@@ -60,7 +63,7 @@ export const rallyInput = (() => {
       }
       pad = next;
       if (!pad) return { disconnected, connected: false };
-      const buttons = pad.buttons.map((_, i) => button(pad.buttons, i));
+      const buttons = next.buttons.map((_, i) => button(next.buttons, i));
       const steer = axis(pad.axes[0], config.dead);
       const look = { x: axis(pad.axes[2] ?? 0, Math.max(0.12, config.dead)), y: axis(pad.axes[3] ?? 0, Math.max(0.12, config.dead)) };
       const rising = i => (buttons[i] ?? 0) > 0.55 && (last[i] ?? 0) <= 0.55;

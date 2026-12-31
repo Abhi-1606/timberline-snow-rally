@@ -28,18 +28,22 @@ Controller bindings, touch controls and key remapping are in Settings.
 ## Tests
 
 The game itself has no dependencies. The tools are development dependencies with pinned versions:
-Playwright for the browser tests, Vitest for the logic tests, ESLint, Prettier and Vite.
+Playwright for the browser tests, Vitest for the logic tests, ESLint, Prettier, TypeScript (type checking only) and Vite.
 
 ```sh
 npm install
 npx playwright install chromium
 npm test           # logic tests, then every browser suite
+npm run test:unit  # only the logic tests (a few seconds)
 npm run lint
+npm run typecheck  # checks the files marked // @ts-check
 npm run format     # rewrites the code in the project's style
 npm run assets     # checks that every asset is credited and licensed
 ```
 
-`npm test -- audio chase` runs only the named browser suites. Screenshots go to your system's temporary folder.
+Logic tests are in `tests/unit/` and need no browser. Browser suites are in `tests/`, one per feature, such as
+`cockpit`, `career`, `controls`, `replays` and `weather`. `npm test -- audio chase` runs only the named browser suites.
+Screenshots go to your system's temporary folder. GitHub Actions runs every check on each push, with software rendering.
 
 ## Status
 

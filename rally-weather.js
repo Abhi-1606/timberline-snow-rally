@@ -1,8 +1,13 @@
+// @ts-check
 export const rallyWeather = (() => {
   const width = 256,
     lanes = 16;
   const materials = ['snow', 'loose', 'offroad', 'ice', 'gravel', 'wood', 'asphalt'];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  /**
+   * Snow cover and wheel wear along a track.
+   * @param {{ length: number, width: (distance: number) => number }} course
+   */
   function create(course) {
     const pixels = new Uint8Array(width * lanes);
     const packed = new Float32Array(pixels.length);
@@ -18,6 +23,12 @@ export const rallyWeather = (() => {
       last = elapsed;
       cover = clamp(cover + seconds * (weather.snow * 0.006 - (1 - weather.snow) * 0.0018), 0, 1);
     }
+    /**
+     * @param {number} d
+     * @param {number} lateral
+     * @param {string} material
+     * @param {{ roadGrip?: number, roadDrag?: number, cover?: number, wear?: number }} [out]
+     */
     function sample(d, lateral, material, out = {}) {
       const x = wrap(d) * width - 0.5,
         y = laneAt(d, lateral) * lanes - 0.5,

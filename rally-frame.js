@@ -1,8 +1,14 @@
+// @ts-check
 // Frame timing: turns uneven screen refreshes into steady physics steps, and draws the world between two of them.
 export const rallyFrame = (() => {
   // --- Pacing ------------------------------------------------------------------------------------
   // Physics always runs in fixed steps. A slow frame runs more of them, so the race clock keeps real time.
   // A machine that cannot keep up even so is told apart from one long pause.
+  /**
+   * @param {number} step seconds of game time in one physics step
+   * @param {{ maxFrame?: number, maxSteps?: number, budget?: number }} [options] longest frame counted (s), most steps in one
+   *   frame, and the milliseconds a frame may spend on steps
+   */
   function pacer(step, { maxFrame = 0.34, maxSteps = 48, budget = 30 } = {}) {
     let saved = 0,
       behind = 0;
@@ -18,6 +24,12 @@ export const rallyFrame = (() => {
         saved = 0;
         behind = 0;
       },
+      /**
+       * Runs as many steps as the frame's time allows and returns how many ran.
+       * @param {number} seconds time since the last frame
+       * @param {(last: boolean) => void} run one physics step; last is true for the final step of this frame
+       * @param {() => number} [clock] milliseconds now
+       */
       advance(seconds, run, clock = () => performance.now()) {
         saved += Math.max(0, Math.min(maxFrame, seconds));
         const deadline = clock() + budget;
@@ -61,14 +73,22 @@ export const rallyFrame = (() => {
   const COUNT = keys.length,
     SIZE = COUNT + 8,
     TURN = Math.PI * 2;
+  /**
+   * @typedef {Record<string, any> & { wheels?: { compression?: number, angle?: number }[], recoveryStamp?: number }} FrameCar
+   * @typedef {{ before: Float64Array, exact: Float64Array, stamp: number | null, ready: boolean }} FrameNote
+   */
+  /** @param {number} [ratio] game units in a metre, to tell a cut from a movement */
   function smoother(ratio = 1) {
+    /** @type {WeakMap<FrameCar, FrameNote>} */
     const notes = new WeakMap(),
+      /** @type {FrameCar[]} */
       held = [];
-    const note = car => {
+    const note = (/** @type {FrameCar} */ car) => {
       let n = notes.get(car);
       if (!n) notes.set(car, (n = { before: new Float64Array(SIZE), exact: new Float64Array(SIZE), stamp: null, ready: false }));
       return n;
     };
+    /** @param {FrameCar} car @param {Float64Array} out */
     function read(car, out) {
       for (let i = 0; i < COUNT; i++) {
         const v = car[keys[i]];
@@ -80,20 +100,23 @@ export const rallyFrame = (() => {
         out[COUNT + 4 + i] = w?.angle ?? NaN;
       }
     }
+    /** @param {FrameCar} car @param {Float64Array} values */
     function write(car, values) {
       for (let i = 0; i < COUNT; i++) if (values[i] === values[i]) car[keys[i]] = values[i];
       const wheels = car.wheels;
       if (wheels)
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < wheels.length && i < 4; i++) {
           if (values[COUNT + i] === values[COUNT + i]) wheels[i].compression = values[COUNT + i];
           if (values[COUNT + 4 + i] === values[COUNT + 4 + i]) wheels[i].angle = values[COUNT + 4 + i];
         }
     }
     const between = new Float64Array(SIZE);
     return {
+      /** @param {number} value */
       set ratio(value) {
         ratio = value;
       },
+      /** Notes a car's state before the last step of a frame. @param {FrameCar} car */
       remember(car) {
         const n = note(car);
         read(car, n.before);
@@ -104,6 +127,11 @@ export const rallyFrame = (() => {
         for (const car of held) notes.delete(car);
         held.length = 0;
       },
+      /**
+       * Moves a car to between its noted and current state, until restore().
+       * @param {FrameCar} car
+       * @param {number} alpha 0 is the noted state, 1 the current one
+       */
       show(car, alpha) {
         const n = note(car);
         // A reset, a new race or a big jump is a cut, not a movement.
@@ -125,7 +153,10 @@ export const rallyFrame = (() => {
         held.push(car);
       },
       restore() {
-        for (let i = 0; i < held.length; i++) write(held[i], notes.get(held[i]).exact);
+        for (let i = 0; i < held.length; i++) {
+          const n = notes.get(held[i]);
+          if (n) write(held[i], n.exact);
+        }
         held.length = 0;
       }
     };
@@ -149,6 +180,13 @@ export const rallyFrame = (() => {
         calmAt = changedAt = 0;
         ceiling = 1;
       },
+      /**
+       * The resolution scale to use next.
+       * @param {number} now milliseconds
+       * @param {number} period milliseconds since the last frame
+       * @param {number} scale the current scale, 1 is full size
+       * @param {number} minimum the lowest allowed scale
+       */
       next(now, period, scale, minimum) {
         if (period <= 0 || period >= 2500) return scale;
         const crawling = period >= 120;
@@ -174,6 +212,11 @@ export const rallyFrame = (() => {
   }
 
   // --- Overlay -------------------------------------------------------------------------------------
+  /**
+   * An overlay showing frame rate and frame time.
+   * @param {{ textContent: string | null }} node
+   * @returns {(now: number, period: number, work: number, draws?: number | null) => void}
+   */
   function monitor(node) {
     const periods = new Float32Array(240);
     let count = 0,

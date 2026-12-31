@@ -1,5 +1,22 @@
+// @ts-check
 export const rallyTesting = (() => {
+  /**
+   * @typedef {{ surface?: string, weather?: string, day?: string, tire?: string, grip: number }} TestConditions
+   * @typedef {{ peak: number, speed: number, stamp: number, launch: any, acceleration: any, braking: any, stop: any,
+   *   launchStart?: string, accelerationConditions?: string, brakeStart?: string, stopConditions?: string }} TestRun
+   */
+  /** @returns {TestRun} */
   const create = () => ({ peak: 0, speed: 0, stamp: 0, launch: null, acceleration: null, braking: null, stop: null });
+  /**
+   * Updates a test-drive run with one step of the car.
+   * @param {TestRun} run
+   * @param {any} car
+   * @param {any} input
+   * @param {number} meters
+   * @param {number} elapsed
+   * @param {number} dt
+   * @param {TestConditions | null} [conditions]
+   */
   function measure(run, car, input, meters, elapsed, dt, conditions = null) {
     const note = conditions
       ? [conditions.surface, conditions.weather, conditions.day, conditions.tire, 'Grip ' + conditions.grip.toFixed(2)]

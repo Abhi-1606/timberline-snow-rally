@@ -1,3 +1,4 @@
+// @ts-check
 import { rallyLog } from './rally-log.js';
 export const rallyCodriver = (() => {
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -102,8 +103,10 @@ export const rallyCodriver = (() => {
         return [];
       }
     };
+    /** @type {SpeechSynthesisUtterance | null} */
     let current = null;
     let busy = false,
+      /** @type {ReturnType<typeof setTimeout> | undefined} */
       watchdog;
     return {
       voices,

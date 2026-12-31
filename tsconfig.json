@@ -1,0 +1,17 @@
+{
+  // Type checking for the files that opt in with // @ts-check. Nothing is compiled: the game ships as plain JavaScript.
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["vite/client"],
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "noImplicitAny": false,
+    "skipLibCheck": true
+  },
+  "include": ["*.js", "tests/unit/**/*.js"]
+}

@@ -1,3 +1,4 @@
+// @ts-check
 // Component conditions are normalized loss values (0 = intact, 1 = failed).
 export const rallyDamage = (() => {
   const labels = {
@@ -32,6 +33,12 @@ export const rallyDamage = (() => {
       })
     };
   }
+  /**
+   * Adds a hit to a car's condition and returns the zone that took it.
+   * @param {Record<string, number>} damage
+   * @param {number} energy
+   * @param {{ nx?: number, nz?: number, type?: string, offset?: number }} [contact] direction of the hit and what was hit
+   */
   function impact(damage, energy, contact = {}) {
     const { nx = 0, nz = -1, type = 'vehicle', offset = 0 } = contact;
     if (type === 'landing') {

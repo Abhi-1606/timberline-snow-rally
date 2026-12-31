@@ -1,3 +1,4 @@
+// @ts-check
 import { rallyLog } from './rally-log.js';
 export const rallyStorage = (() => {
   const prefix = 'timberline.';
