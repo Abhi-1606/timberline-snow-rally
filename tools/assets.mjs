@@ -56,7 +56,9 @@ for (const asset of sources.assets) {
   if (asset.type === 'model' || asset.type === 'person') {
     // A person is baked first: texture colours into its vertices, clothing regions, puffed-out clothes.
     const model = asset.type === 'person' ? await bakePerson(original('model')) : original('model');
-    const { lods, triangles } = await buildModel(model, asset.kind);
+    // Hand-made LODs (lod1, lod2 in its files) are used as they are; otherwise the pipeline simplifies.
+    const made = [undefined, ...['lod1', 'lod2'].map(role => (asset.files[role] ? original(role) : undefined))];
+    const { lods, triangles } = await buildModel(model, asset.kind, made);
     fs.mkdirSync(at('assets/models'), { recursive: true });
     lods.forEach((bytes, lod) => {
       const file = 'models/' + asset.id + (lod ? '-lod' + lod : '') + '.glb';

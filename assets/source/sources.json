@@ -5,27 +5,47 @@
       "id": "person-male",
       "kind": "person",
       "type": "person",
-      "files": { "model": "people/ubc-male.glb" },
-      "url": { "model": "itch:quaternius/universal-base-characters#22245545" },
-      "extract": { "model": "Exports/Godot - UE/Male.glb" },
-      "sha256": { "model": "44fa0157c61ac8cba1fac4174674dbd8b21a6d4ae8e64613be26be0a0e62c7c3" },
+      "files": {
+        "model": "people/ubc-male.glb"
+      },
+      "url": {
+        "model": "itch:quaternius/universal-base-characters#22245545"
+      },
+      "extract": {
+        "model": "Exports/Godot - UE/Male.glb"
+      },
+      "sha256": {
+        "model": "44fa0157c61ac8cba1fac4174674dbd8b21a6d4ae8e64613be26be0a0e62c7c3"
+      },
       "credit": "Universal Base Characters"
     },
     {
       "id": "person-female",
       "kind": "person",
       "type": "person",
-      "files": { "model": "people/ubc-female.glb" },
-      "url": { "model": "itch:quaternius/universal-base-characters#22245545" },
-      "extract": { "model": "Exports/Godot - UE/Female.glb" },
-      "sha256": { "model": "234776fe8e9a939642f80120153ae4c7287ae7f43ed15bc14a23bde3db79a184" },
+      "files": {
+        "model": "people/ubc-female.glb"
+      },
+      "url": {
+        "model": "itch:quaternius/universal-base-characters#22245545"
+      },
+      "extract": {
+        "model": "Exports/Godot - UE/Female.glb"
+      },
+      "sha256": {
+        "model": "234776fe8e9a939642f80120153ae4c7287ae7f43ed15bc14a23bde3db79a184"
+      },
       "credit": "Universal Base Characters"
     },
     {
       "id": "people-clips",
       "kind": "clips",
       "type": "clips",
-      "files": { "skeleton": "people/ubc-male.glb", "ual1": "people/ual1.glb", "ual2": "people/ual2.glb" },
+      "files": {
+        "skeleton": "people/ubc-male.glb",
+        "ual1": "people/ual1.glb",
+        "ual2": "people/ual2.glb"
+      },
       "url": {
         "skeleton": "itch:quaternius/universal-base-characters#22245545",
         "ual1": "https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip",
@@ -41,7 +61,9 @@
         "ual1": "1b7bf67866360665426bb99e4c71bd619f19b408453c24e30f0c3071601eee5c",
         "ual2": "0815dd05531cae9bc313fc9c0ba81330bc72f8e19ec45f73738e74ddc5796a43"
       },
-      "rename": { "ual1": "rigify" },
+      "rename": {
+        "ual1": "rigify"
+      },
       "clips": {
         "ual1": {
           "idle": "Idle_Loop",
@@ -71,6 +93,50 @@
         }
       },
       "credit": "Universal Animation Library"
+    },
+    {
+      "id": "alpine-works",
+      "kind": "car",
+      "type": "model",
+      "files": {
+        "model": "blender/alpine-works.glb",
+        "lod1": "blender/alpine-works-lod1.glb",
+        "lod2": "blender/alpine-works-lod2.glb"
+      },
+      "credit": "Timberline rally cars"
+    },
+    {
+      "id": "frost-rs",
+      "kind": "car",
+      "type": "model",
+      "files": {
+        "model": "blender/frost-rs.glb",
+        "lod1": "blender/frost-rs-lod1.glb",
+        "lod2": "blender/frost-rs-lod2.glb"
+      },
+      "credit": "Timberline rally cars"
+    },
+    {
+      "id": "blizzard-gt",
+      "kind": "car",
+      "type": "model",
+      "files": {
+        "model": "blender/blizzard-gt.glb",
+        "lod1": "blender/blizzard-gt-lod1.glb",
+        "lod2": "blender/blizzard-gt-lod2.glb"
+      },
+      "credit": "Timberline rally cars"
+    },
+    {
+      "id": "timber-x",
+      "kind": "car",
+      "type": "model",
+      "files": {
+        "model": "blender/timber-x.glb",
+        "lod1": "blender/timber-x-lod1.glb",
+        "lod2": "blender/timber-x-lod2.glb"
+      },
+      "credit": "Timberline rally cars"
     }
   ]
 }

@@ -7,3 +7,5 @@ assets/source/*
 !assets/source/README.md
 !assets/source/sources.json
 !assets/source/blender/
+assets/source/blender/cars/
+*.blend1

@@ -3,6 +3,15 @@
 // `kind` selects the renderer's surface: paint, glass, trim, metal, rubber, lens or tail.
 import { rallyGarage } from './rally-garage.js';
 
+/**
+ * Blender-built bodies (task 30), by car index: faces in the same layout and units as the procedural body (before
+ * the car's size is applied), each with `material` (its glTF material name) and `part` (its node name). The game
+ * registers them when a car's model loads; without one a car keeps its procedural body.
+ * `simple` is the far LOD, used where the game draws the simple body.
+ * @type {Map<number, { faces: any[], simple: any[] | null }>}
+ */
+export const rallyCarModels = new Map();
+
 export const createRallyBodywork = function ({ car, paint, dark, accent, number, config, model, simple = false }) {
   const { rear, nose, roof, roofBack, width, lamp, frontRoof = 0.47 } = car;
   const wing = config?.spoiler === 1 ? 1.2 : config?.spoiler === 2 ? 1.94 : car.wing;
@@ -25,7 +34,10 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
   };
   const faces = [];
   let wheelPart = false,
-    wheelPivot = null;
+    wheelPivot = null,
+    // What the faces being made belong to: '' (the body), 'decal', 'wing' or 'roof'. A Blender body keeps its own
+    // shell and takes the decals, and the wing, roof kit or wheels when the Garage picks other ones.
+    group = '';
   // Bumpers and hood bow around the corners. Applying the curve to every point keeps the
   // lamps, grilles and trim seated on the body.
   const bow = ([x, y, z]) => {
@@ -35,7 +47,7 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
     return [x, y, z - lift];
   };
   function face(color, points, kind = 'paint') {
-    faces.push({ color, points: wheelPart ? points : points.map(bow), wheelPart, wheelPivot: wheelPart ? wheelPivot : null, kind });
+    faces.push({ color, points: wheelPart ? points : points.map(bow), wheelPart, wheelPivot: wheelPart ? wheelPivot : null, kind, group });
   }
   const quad = (color, a, b, c, d, kind) => face(color, [a, b, c, d], kind);
   const grid = (color, kind, nu, nv, point, skip) => {
@@ -380,6 +392,8 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
 
   /* ---- Decals that follow the bodywork ---- */
   const decal = (color, z0, y0, z1, y1, skew = 0, lift = 0.004, kind = 'paint', side = 0) => {
+    const was = group;
+    group = 'decal';
     lift += 0.0035;
     const nz = simple ? 1 : Math.max(1, Math.ceil(Math.abs(z1 - z0) / 0.055)),
       ny = simple ? 1 : Math.max(1, Math.ceil(Math.abs(y1 - y0) / 0.045));
@@ -400,6 +414,7 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
           return axles.some(a => Math.hypot(z - a, y - 0.34) < ARCH + 0.045);
         }
       );
+    group = was;
   };
   const stripe = (color, z, w, lift) => decal(color, z, 0.3, z + w, 0.885, 0.66, lift);
   switch (livery) {
@@ -592,6 +607,7 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
   }
 
   /* ---- Wing ---- */
+  group = 'wing';
   if (spoiler !== 3) {
     const span = (model === 1 ? 1.65 : 1.83) / 2,
       chord = model === 2 ? 0.41 : 0.29,
@@ -665,6 +681,7 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
   }
 
   /* ---- Lamps, intakes and bumpers ---- */
+  group = '';
   const dish = (color, x, y, z, rx, ry, kind, sides = 18) =>
     face(
       color,
@@ -833,6 +850,7 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
   }
 
   /* ---- Roof equipment ---- */
+  group = 'roof';
   const roofTop = roofY(-0.075) + 0.034;
   if (roofStyle === 0) {
     // Tapered intake scoop.
@@ -911,6 +929,7 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
   }
 
   /* ---- Wheels ---- */
+  group = '';
   const wheelStyle = config?.wheels || 0,
     tire = config?.tire || 0;
   const spokes = [model === 1 ? 6 : model === 2 ? 12 : model === 3 ? 5 : 10, 7, 5, 8][wheelStyle];
@@ -1116,8 +1135,48 @@ export const createRallyBodywork = function ({ car, paint, dark, accent, number,
         );
       }
     }
-  return faces;
+  const entry = config ? rallyCarModels.get(model) : null,
+    built = entry && (simple ? entry.simple : entry.faces);
+  return built ? modelBody(built, faces, { paint, dark, accent, livery, spoiler, roofStyle, config }) : faces;
 };
+
+/**
+ * A Blender body in the Garage's colours, with the procedural decals (livery and number) on top, and the
+ * procedural wing, roof kit or wheels in place of the model's when the Garage picked other ones.
+ */
+/** @param {any[]} built @param {any[]} procedural @param {any} options */
+function modelBody(built, procedural, { paint, dark, accent, livery, spoiler, roofStyle, config }) {
+  const swapWheels = Boolean(config?.wheels || config?.tire);
+  const colour = name =>
+    name === 'paint'
+      ? paint
+      : name === 'accent'
+        ? accent
+        : name === 'paint-trim'
+          ? livery === 5
+            ? paint
+            : dark
+          : name === 'trim'
+            ? dark
+            : null;
+  const out = [];
+  for (const f of built) {
+    if (spoiler !== 0 && f.part === 'spoiler') continue;
+    if (roofStyle !== 0 && f.part === 'roof-kit') continue;
+    if (swapWheels && f.wheelPart) continue;
+    // Always a copy: the fleet scales each face's points in place.
+    out.push({ ...f, color: colour(f.material) ?? f.color });
+  }
+  for (const f of procedural)
+    if (
+      f.group === 'decal' ||
+      (spoiler !== 0 && f.group === 'wing') ||
+      (roofStyle !== 0 && f.group === 'roof') ||
+      (swapWheels && f.wheelPart)
+    )
+      out.push(f);
+  return out;
+}
 
 // Vehicle catalogue and Canvas fallback sprites. Dimensions are in metres.
 export const createRallyFleet = function (asGeometry = false, selection = null, simple = false) {

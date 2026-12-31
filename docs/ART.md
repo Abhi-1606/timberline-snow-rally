@@ -57,7 +57,9 @@ the boom's base, the bed's tilt axis. The game turns parts around their origin a
 - Glass is its own object with its own material, so it can crack.
 - Lights use emissive materials so they can glow and go out when broken.
 - Body paint uses one material named `paint` so liveries and numbers can be applied in the Garage.
-- Damage shapes are shape keys (morph targets) named `dent-front`, `dent-rear`, `dent-left`, `dent-right`.
+- Damage shapes are shape keys (morph targets) named `dent-front`, `dent-rear`, `dent-left`, `dent-right`. The rally
+  cars keep them in their `.blend` but export without them, because the game folds, crushes and scrapes the body
+  in its own shader (see "Rally cars").
 
 ## Budgets
 
@@ -127,6 +129,28 @@ everything else (x right, y up, z forward, metres, ground at 0). Each has a body
 banks that flash in turn (`barA`, `barB`), lit head, tail and brake lenses, and block lettering from `letters()`. Lit
 lenses are drawn in their own hue with the brightest channel at 1, so amber stays amber. `createTruckExtras` adds the
 recovery truck's outriggers, rear work lamps and "TIMBERLINE RALLY RESCUE" lettering. These procedural vehicles are
-the fallback: a bought or Blender model would be drawn in their place once it is added to the manifest and the scene
-learns to look for it (not wired up yet).
+the fallback for bought or Blender models; the rally cars below show how a model takes over from a procedural body.
+
+## Rally cars
+
+The four cars (Alpine Works, Frost RS, Blizzard GT, Timber X) are rebuilt in Blender from the game's own designs, so
+they stay original and line up exactly with the physics and damage code:
+
+1. `node tools/car-sources.mjs <folder>` writes each car's procedural body as JSON: faces with their colour, surface,
+   wheel and part group, plus the wheel pivots. Decals are left out, because the Garage adds them.
+2. `blender -b -P assets/source/blender/build_cars.py -- <folder>` turns each JSON into a `.blend` with separate
+   objects (`body`, `bonnet`, `boot`, `door-l`, `door-r`, `bumper-front`, `bumper-rear`, `mirror-l`, `mirror-r`,
+   `wiper-*`, `mudflap-*`, `spoiler`, `roof-kit`, `glass`, `light-head-l/r`, `light-brake-l/r`, `light-reverse`,
+   `steering`, `wheel-fl/fr/rl/rr`, `brake-fl/fr/rl/rr`), pivots at the hinges, merged and smoothed surfaces with
+   sharp edges kept, and one material per surface (`paint` with a clearcoat, `accent`, `paint-trim`, `trim`,
+   `glass`, `lamp-*`, `lamp-tail-*`, `metal-*`, `rubber-*`). It exports `<id>.glb` and decimated `<id>-lod1.glb`
+   (about 14k triangles) and `<id>-lod2.glb` (about 4k, without wipers, mud flaps, brakes, roof kit or steering).
+3. `npm run assets` keeps those hand-made LODs instead of simplifying again.
+
+At start the scene turns each car's model into faces (`useCarModels`) and gives them to `rallyCarModels`. Then
+`createRallyBodywork` uses the model in place of the procedural body whenever the car has a Garage build. The paint,
+accent and trim materials take the build's colours, the livery's decals and the number go on top, and a chosen
+spoiler, roof kit or wheel set swaps in the procedural part. Damage, broken lamps, cracked glass and the dirt and
+snow layers work on the model as before, because they read the same surfaces and positions. Without the model files
+the procedural bodies are drawn.
 

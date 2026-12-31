@@ -50,7 +50,10 @@ async function part1() {
       await page.goto(pathToFileURL(process.cwd() + '/index.html').href);
       const result = await page.evaluate(() => compareEffects());
       console.log(result);
-      for (const [id, [noise, difference]] of Object.entries(result)) if (!gpuOnly.includes(id)) assert(difference > noise, id);
+      // In this heavy-weather view software rendering shows only a few pixels of shadow (2-3 against noise of 2), so
+      // there shadows are judged in the sunny per-effect views below instead.
+      const skip = require('./support/browser.cjs').software ? [...gpuOnly, 'shadows'] : gpuOnly;
+      for (const [id, [noise, difference]] of Object.entries(result)) if (!skip.includes(id)) assert(difference > noise, id);
       const settings = async () => {
         await page.locator('[data-go=settings]').click();
         await page.locator('[data-go=tab-Graphics]').click();

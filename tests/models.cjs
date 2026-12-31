@@ -1,5 +1,6 @@
-// glTF models in the renderer: a generated car model (compressed like npm run assets makes them) replaces the
-// procedural car, its wheel nodes turn, its morph target deforms on the CPU, and LODs switch with distance.
+// glTF models in the renderer: a generated car model (compressed like npm run assets makes them) becomes the car's
+// body in place of the procedural one, its wheels turn, the four Blender cars load from the manifest, and LODs
+// switch with distance.
 const { args, launch } = require('./support/browser.cjs');
 const { loose } = require('./support/loose.cjs');
 const { readFileSync } = require('node:fs');
@@ -90,6 +91,7 @@ async function carModel(wheelColor = [0.05, 0.05, 0.05, 1]) {
       },
       lod:(radius,distance)=>scene3D.models.lodFor(radius,distance),
       drive(frames){for(let i=0;i<frames;i++){player.speed=60;player.steer=.5;this.draw();}},
+      carModels:()=>scene3D.carModels(),
       info:()=>({has:scene3D.models.has('alpine-works'),name:player.spec?.name,ready:scene3D.ready})
     };
     resize(); setupSavedRace();`
@@ -97,6 +99,18 @@ async function carModel(wheelColor = [0.05, 0.05, 0.05, 1]) {
     await page.route('**/game.js', r => r.fulfill({ contentType: 'text/javascript', body: source }));
     await page.goto(pathToFileURL(process.cwd() + '/index.html').href + '?dev');
     await page.evaluate(() => qaModels.open());
+    // The four Blender cars (task 30) are the cars' bodies, near and far.
+    await page.waitForFunction(() => qaModels.carModels().length === 4, null, { timeout: 60000 });
+    const built = await page.evaluate(() => qaModels.carModels());
+    assert.deepEqual(
+      built.map(m => m.index),
+      [0, 1, 2, 3],
+      'every car has its Blender body: ' + JSON.stringify(built)
+    );
+    assert(
+      built.every(m => m.faces > 20000 && m.simple > 2000 && m.simple < m.faces / 4),
+      JSON.stringify(built)
+    );
     const before = await page.evaluate(() => qaModels.draw());
     assert.equal(before.error, 0);
     assert(before.magenta < 50, 'the procedural car is not magenta: ' + before.magenta);
@@ -105,13 +119,13 @@ async function carModel(wheelColor = [0.05, 0.05, 0.05, 1]) {
     const after = await page.evaluate(() => qaModels.draw());
     assert.equal(after.error, 0, 'no WebGL error while drawing the model');
     assert(after.magenta > 2000, 'the model is drawn in place of the car: ' + after.magenta + ' magenta pixels');
-    // Turning the wheels and deforming the body every frame keeps working.
+    // Turning the wheels every frame keeps working.
     await page.evaluate(() => qaModels.drive(30));
     assert.equal((await page.evaluate(() => qaModels.draw())).error, 0);
     // Far cars use lighter LODs.
     assert.deepEqual(await page.evaluate(() => [qaModels.lod(2.5, 10), qaModels.lod(2.5, 150), qaModels.lod(2.5, 600)]), [0, 1, 2]);
     assert.deepEqual(errors, []);
-    console.log('PASS glTF car drawn instead of the procedural one, wheels and morph updated every frame, LOD choice, no errors');
+    console.log('PASS Blender cars are the bodies; a glTF car replaces the procedural one, wheels turn, LOD choice, no errors');
   } finally {
     await browser.close();
   }

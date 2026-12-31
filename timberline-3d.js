@@ -1,4 +1,5 @@
-import { createRallyFleet } from './rally-cars.js';
+import { createRallyFleet, rallyCarModels } from './rally-cars.js';
+import { identity, worldMatrices } from './rally-gltf.js';
 import { createRallyCockpit } from './rally-cockpit.js';
 import { rallyCompetition } from './rally-competition.js';
 import { rallyDamage } from './rally-damage.js';
@@ -68,6 +69,8 @@ export const createTimberline3D = function (canvas, course) {
     solidNear: point => engine?.solidNear(point) ?? [],
     /** Safety fleet vehicles drawn last frame, and the parked ones the course has. */
     fleet: () => engine?.fleet() ?? { safety: 0, rescue: 0, parked: 0, marshals: 0 },
+    /** Which cars have a Blender body, and how many faces each LOD has. */
+    carModels: () => engine?.carModels() ?? [],
     // A restored WebGL context loads the manifest's models again; models added by hand must be added again.
     models: {
       add: (id, files) => engine?.models.add(id, files),
@@ -1010,7 +1013,7 @@ function createTimberlineRenderer(canvas, course) {
     { index: 0, build: rallyGarage.defaults(0) },
     ...rallyCompetition.drivers.map((_, index) => rallyCompetition.opponentVehicle(index))
   ];
-  const standardFaces = createRallyFleet(true, vehicles[0])[0];
+  let standardFaces = createRallyFleet(true, vehicles[0])[0];
   // Detailed rivals are built one per frame behind the countdown, so none has to be built mid-race.
   const rivalMeshes = [];
   function rivalMesh(livery) {
@@ -1205,6 +1208,112 @@ function createTimberlineRenderer(canvas, course) {
   const people = createPeople(models);
   // Ready the people kit (clips, buffers) as soon as the models arrive, not when the first person comes into view.
   manifestLoaded.then(() => people.ready());
+  manifestLoaded.then(() => useCarModels());
+  // --- Blender-built cars (task 30) ---------------------------------------------------------------------------
+  // Each car's model becomes faces in the procedural body's layout (rally-cars.js), so Garage colours, liveries and
+  // numbers, dents, cracked glass, lamps that go out, bumpers that hang and fall, dirt, LODs and replays all work
+  // as they do for the procedural cars. A car without a model keeps its procedural body.
+  const CAR_MODELS = ['alpine-works', 'frost-rs', 'blizzard-gt', 'timber-x'];
+  const kindOf = name =>
+    name === 'glass'
+      ? 'glass'
+      : name.startsWith('lamp-tail')
+        ? 'tail'
+        : name.startsWith('lamp')
+          ? 'lens'
+          : name.startsWith('brake')
+            ? 'brake'
+            : name.startsWith('metal')
+              ? 'metal'
+              : name.startsWith('rubber')
+                ? 'rubber'
+                : name.startsWith('trim')
+                  ? 'trim'
+                  : 'paint';
+  const hexOf = c =>
+    '#' +
+    [0, 1, 2]
+      .map(i =>
+        Math.round(clamp(c[i], 0, 1) * 255)
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('');
+  /** A model LOD as faces in car units before the car's size (game axes: +x right, so glTF x is mirrored). */
+  function carFaces(id, size, level) {
+    const entry = models.ready(id);
+    if (!entry) return null;
+    const { model } = entry.lods[Math.min(level, entry.lods.length - 1)];
+    const world = worldMatrices(
+      model,
+      model.nodes.map(() => identity())
+    );
+    const faces = [],
+      pivots = new Map();
+    model.nodes.forEach((node, n) => {
+      if (node.mesh < 0) return;
+      const m = world[n],
+        wheel = /^(?:wheel|brake)-([fr])([lr])$/.exec(node.name);
+      let pivot = null;
+      if (wheel) {
+        const key = wheel[1] + wheel[2];
+        if (!pivots.has(key)) pivots.set(key, { x: -m[12] / size[0], z: m[14] / size[2], front: wheel[1] === 'f' });
+        pivot = pivots.get(key);
+      }
+      for (const p of model.meshes[node.mesh].primitives) {
+        const material = model.materials[p.material],
+          name = material?.name ?? 'paint',
+          kind = kindOf(name),
+          color = hexOf(material?.color ?? [1, 1, 1]);
+        const pos = p.position,
+          idx = p.indices;
+        const at = v => {
+          const x = pos[v * 3],
+            y = pos[v * 3 + 1],
+            z = pos[v * 3 + 2];
+          return [
+            -(m[0] * x + m[4] * y + m[8] * z + m[12]) / size[0],
+            (m[1] * x + m[5] * y + m[9] * z + m[13]) / size[1],
+            (m[2] * x + m[6] * y + m[10] * z + m[14]) / size[2]
+          ];
+        };
+        // Mirroring x reverses the winding, so the corners are taken the other way round.
+        for (let i = 0; i + 2 < idx.length; i += 3)
+          faces.push({
+            color,
+            kind,
+            material: name,
+            part: node.name,
+            wheelPart: Boolean(wheel),
+            wheelPivot: pivot,
+            group: '',
+            points: [at(idx[i]), at(idx[i + 2]), at(idx[i + 1])]
+          });
+      }
+    });
+    return faces;
+  }
+  /** Registers every loaded car model and rebuilds the car meshes made before it arrived. */
+  function useCarModels() {
+    let any = false;
+    CAR_MODELS.forEach((id, index) => {
+      if (!models.has(id)) return;
+      const size = rallyGarage.cars[index].size;
+      rallyCarModels.set(index, { faces: carFaces(id, size, 0), simple: carFaces(id, size, 2) });
+      any = true;
+    });
+    if (!any) return;
+    standardFaces = createRallyFleet(true, vehicles[0])[0];
+    unpooled(() => {
+      previousVehicle = undefined;
+      for (const mesh of rivalMeshes.splice(0))
+        if (mesh) for (const net of [mesh.body, mesh.frontBumper, mesh.rearBumper, ...mesh.wheels.map(w => w.net)]) release(net);
+      for (let i = 0; i < lod.length; i++) {
+        release(lod[i]);
+        lod[i] = carMesh(createRallyFleet(true, vehicles[i], true)[0]);
+      }
+    });
+  }
   const crowd = new Map(),
     crew = new WeakMap();
   let crowdTime = null;
@@ -1352,6 +1461,8 @@ function createTimberlineRenderer(canvas, course) {
   // Draws a car from its model, with each wheel node steered and spun. Returns false when the car has no model.
   function drawModelCar(car, origin, right, up, forward, steer, spins, distance) {
     const id = modelId(car);
+    // The four rally cars' models are drawn as their bodies (useCarModels), not as model copies.
+    if (CAR_MODELS.includes(id)) return false;
     if (!id || !models.has(id)) return false;
     let copy = modelCopies.get(car);
     if (!copy || copy.id !== id) {
@@ -3661,9 +3772,18 @@ function createTimberlineRenderer(canvas, course) {
         ? { eye: [...eye], aim: [...viewAim], fov: cameraFov, ground: snowHeight(eye, previousDistance), reach: chaseReach }
         : null,
     solidNear: point => landscape.nearby(point[0], point[2]),
+    carModels: () => [...rallyCarModels].map(([index, m]) => ({ index, faces: m.faces?.length ?? 0, simple: m.simple?.length ?? 0 })),
     fleet: () => ({ ...fleetDrawn, marshals: (landscape.parkedFleet ?? []).filter(s => s.kind === 'marshal').length }),
     // Models that are drawn instead of procedural meshes; tests add generated ones.
-    models: { add: (id, files) => models.add(id, files), has: id => models.has(id), lodFor: models.lodFor },
+    models: {
+      // A car model added by hand becomes that car's body straight away.
+      add: async (id, files) => {
+        await models.add(id, files);
+        if (CAR_MODELS.includes(id)) useCarModels();
+      },
+      has: id => models.has(id),
+      lodFor: models.lodFor
+    },
     people: {
       ready: () => people.ready(),
       drawn: () => ({ ...peopleDrawn }),

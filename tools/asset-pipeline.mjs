@@ -98,17 +98,24 @@ export async function textureToKTX2(image, { size, normal = false }) {
  * Makes the game-ready model and its LODs from an original .glb.
  * @param {Uint8Array} source
  * @param {keyof typeof budgets} kind
+ * @param {(Uint8Array | undefined)[]} [made] LODs the artist made (index 1 and 2), used as they are
  * @returns {Promise<{ lods: Uint8Array[], triangles: number[] }>}
  */
-export async function buildModel(source, kind) {
+export async function buildModel(source, kind, made = []) {
   const io = await reader();
   const budget = budgets[kind];
   const lods = [],
     counts = [];
   for (let level = 0; level < 3; level++) {
-    let document = await read(io, source);
+    let document = await read(io, made[level] ?? source);
     await document.transform(dedup(), weld(), prune());
     const full = triangles(document);
+    if (made[level]) {
+      await finish(document, budget, level);
+      counts.push(triangles(document));
+      lods.push(await io.writeBinary(document));
+      continue;
+    }
     // LOD 0 keeps every triangle the artist made; the others aim for the budget's count, accepting more error
     // when small parts (eyes, hair) will not simplify far enough otherwise.
     const target = level === 0 ? full : Math.min(full, budget.triangles[level]);
@@ -120,20 +127,25 @@ export async function buildModel(source, kind) {
       }
       await document.transform(simplify({ simplifier: MeshoptSimplifier, ratio: target / full, error }));
     }
-    await document.transform(
-      textureCompress({
-        encoder: sharp,
-        targetFormat: 'png',
-        resize: [budget.texture >> level, budget.texture >> level]
-      })
-    );
-    await ktx2Textures(document);
-    document.createExtension(EXTMeshoptCompression).setRequired(true);
-    await document.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+    await finish(document, budget, level);
     counts.push(triangles(document));
     lods.push(await io.writeBinary(document));
   }
   return { lods, triangles: counts };
+}
+
+/** Textures to KTX2 at the LOD's size, then meshoptimizer compression. */
+async function finish(document, budget, level) {
+  await document.transform(
+    textureCompress({
+      encoder: sharp,
+      targetFormat: 'png',
+      resize: [budget.texture >> level, budget.texture >> level]
+    })
+  );
+  await ktx2Textures(document);
+  document.createExtension(EXTMeshoptCompression).setRequired(true);
+  await document.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
 }
 
 /** Reads a .glb with the pipeline's quiet logger. */

@@ -87,6 +87,14 @@ export const credits = [
     group: 'Pictures',
     items: [
       {
+        what: 'The four rally cars, rebuilt in Blender from the game\'s own designs',
+        files: ['models/alpine-works*.glb', 'models/frost-rs*.glb', 'models/blizzard-gt*.glb', 'models/timber-x*.glb'],
+        title: 'Timberline rally cars',
+        author: 'Timberline',
+        source: 'This project (assets/source/blender/build_cars.py)',
+        licence: 'Project'
+      },
+      {
         what: 'Track previews on the Quick Race screen, captured from the game',
         files: ['track-*.jpg'],
         title: 'Track previews',
