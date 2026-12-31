@@ -92,6 +92,12 @@ async function carModel(wheelColor = [0.05, 0.05, 0.05, 1]) {
       lod:(radius,distance)=>scene3D.models.lodFor(radius,distance),
       drive(frames){for(let i=0;i<frames;i++){player.speed=60;player.steer=.5;this.draw();}},
       carModels:()=>scene3D.carModels(),
+      sky(detail){
+        scene3D.render({player,racers,recovery:null,state:'racing',options:{...options,world:2,res:100,snow:2,shadow:2,detail},width:640,height:360,dt:1/60,
+          elapsed,now:elapsed,day:trackData.daylight[1],conditions:trackData.weather[0],roadState,cameraCut:true,motion:true,shake:0,camera,steering:0,renderScale:1});
+        const gl=sceneCanvas.getContext('webgl')||sceneCanvas.getContext('experimental-webgl');
+        return {...scene3D.sky(),error:gl.getError()};
+      },
       info:()=>({has:scene3D.models.has('alpine-works'),name:player.spec?.name,ready:scene3D.ready})
     };
     resize(); setupSavedRace();`
@@ -111,6 +117,11 @@ async function carModel(wheelColor = [0.05, 0.05, 0.05, 1]) {
       built.every(m => m.faces > 20000 && m.simple > 2000 && m.simple < m.faces / 4),
       JSON.stringify(built)
     );
+    // Real skies (task 33) light Medium and up, and Low keeps the procedural sky.
+    await page.waitForFunction(() => qaModels.sky(2).loaded.length === 5, null, { timeout: 60000 });
+    const lit = await page.evaluate(() => qaModels.sky(2));
+    assert.deepEqual([lit.strength, lit.a, lit.b, lit.mix, lit.error], [1, 'sky-midday', 'sky-overcast', 0, 0], JSON.stringify(lit));
+    assert.equal((await page.evaluate(() => qaModels.sky(0))).strength, 0, 'Low keeps cheap shading');
     const before = await page.evaluate(() => qaModels.draw());
     assert.equal(before.error, 0);
     assert(before.magenta < 50, 'the procedural car is not magenta: ' + before.magenta);

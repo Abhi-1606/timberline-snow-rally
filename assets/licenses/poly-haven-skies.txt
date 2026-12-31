@@ -1,0 +1,20 @@
+Poly Haven skies used by Timberline - Snow Rally
+
+  textures/sky-morning.ktx2   "Horn-koppe Snow" by Grzegorz Wronkowski    https://polyhaven.com/a/horn-koppe_snow
+  textures/sky-midday.ktx2    "Passendorf Snow" by Grzegorz Wronkowski    https://polyhaven.com/a/passendorf_snow
+  textures/sky-sunset.ktx2    "Stierberg Sunrise" by Grzegorz Wronkowski  https://polyhaven.com/a/stierberg_sunrise
+  textures/sky-twilight.ktx2  "Birchwood" by Sergej Majboroda             https://polyhaven.com/a/birchwood
+  textures/sky-overcast.ktx2  "Snow Field" by Sergej Majboroda            https://polyhaven.com/a/snow_field
+
+Downloaded 31 December 2026 as the 1k .hdr files from dl.polyhaven.org (checksums in assets/source/sources.json).
+
+Licence, from https://polyhaven.com/license (31 December 2026):
+
+  "All assets (HDRIs, textures and 3D models) on this site are the original work of Poly Haven staff, or artists
+  who willingly and directly donate/sell their work to Poly Haven. Our assets are all licensed as CC0, which is
+  effectively Public Domain even in jurisdictions that do not support the Public Domain."
+
+CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Credit is not required by CC0; it is given anyway.

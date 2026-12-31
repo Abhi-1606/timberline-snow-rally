@@ -87,6 +87,11 @@ const fullFragment = derivatives =>
     uniform float uOpacity;
     uniform bool uMirror;
     uniform sampler2D uReflection,uSnowNormal,uRoadNormal,uShadowMap,uRoadData,uMaterials,uNoise;
+    // Image-based light from a real sky (timberline-sky.js): two pictures of eight blur levels, blended by uEnvMix.
+    uniform sampler2D uEnvA,uEnvB;
+    uniform float uIbl,uEnvMix,uIblReflect;
+    uniform vec2 uEnvYaw;
+    uniform vec3 uIblDiffuse,uSH[9];
     uniform float uFrozenWater,uCourseMeters,uShadowTexel,uRoadWidth;
     uniform vec2 uCoating;
     uniform vec4 uWear;
@@ -109,6 +114,23 @@ const fullFragment = derivatives =>
     float unpackDepth(vec4 c){return dot(c,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0));}
     float dither(vec2 p){return fract(52.9829189*fract(dot(floor(p),vec2(.06711056,.00583715))));}
     vec4 noiseAt(vec2 p){return texture2D(uNoise,p);}
+    vec3 toSky(vec3 d){return vec3(d.x*uEnvYaw.x+d.z*uEnvYaw.y,d.y,d.z*uEnvYaw.x-d.x*uEnvYaw.y);}
+    vec3 skyTexel(sampler2D map,vec2 uv,float level){vec4 t=texture2D(map,vec2(uv.x,(level+uv.y)*.125));vec3 c=t.rgb*t.a*4.0;return c*c;}
+    vec3 skyPicture(vec3 R,float rough){
+      vec3 d=toSky(R);
+      vec2 uv=vec2(.5+atan(d.x,d.z)*.1591549,clamp(acos(clamp(d.y,-1.0,1.0))*.3183099,.0078125,.9921875));
+      float level=clamp(rough*7.0,0.0,6.999),l0=floor(level),f=level-l0;
+      vec3 c=vec3(0.0);
+      if(uEnvMix<.99)c+=mix(skyTexel(uEnvA,uv,l0),skyTexel(uEnvA,uv,l0+1.0),f)*(1.0-uEnvMix);
+      if(uEnvMix>.01)c+=mix(skyTexel(uEnvB,uv,l0),skyTexel(uEnvB,uv,l0+1.0),f)*uEnvMix;
+      return c;
+    }
+    vec3 skyIrradiance(vec3 n){
+      n=toSky(n);
+      vec3 e=uSH[0]*.282095+(uSH[1]*n.y+uSH[2]*n.z+uSH[3]*n.x)*.488603+(uSH[4]*n.x*n.y+uSH[5]*n.y*n.z+uSH[7]*n.x*n.z)*1.092548
+        +uSH[6]*(.315392*(3.0*n.z*n.z-1.0))+uSH[8]*(.546274*(n.x*n.x-n.y*n.y));
+      return max(e,vec3(0.0));
+    }
     float sampleShadow(vec3 N,float ndl){
       vec3 q=vLightPos.xyz*.5+.5;
       if(q.x<.01||q.x>.99||q.y<.01||q.y>.99||q.z>.995||q.z<0.0)return 1.0;
@@ -143,6 +165,7 @@ const fullFragment = derivatives =>
       vec3 snow=uBounce*.85+uSunColor*.22*max(0.0,uSun.y);
       vec3 c=mix(snow,trees,smoothstep(-.10-soft,-.02+soft,R.y)*(1.0-rough*.6));
       c=mix(c,sky,smoothstep(ridge-soft,ridge+soft,R.y));
+      if(uIbl>.5)c=skyPicture(R,rough)*uIblReflect;
       float s=max(0.0,dot(R,uSun));
       return c+uSunColor*(pow(s,mix(220.0,9.0,rough))*mix(1.4,.10,rough)+pow(s,7.0)*.10);
     }
@@ -439,6 +462,13 @@ const fullFragment = derivatives =>
       if(uFxShadows>.5&&detail&&vDepth<100.0&&uSunColor.r>.02)
         shade=mix(sampleShadow(N,max(0.0,dot(face,uSun))),1.0,smoothstep(74.0,100.0,vDepth));
       vec3 sky=uFxHdri>.5?mix(uBounce,uAmbient,smoothstep(-.9,.9,N.y)):vec3(dot(uAmbient,vec3(.34)));
+      // The real sky's light: blue from a clear sky above, warm towards the sun, brighter off sunlit snow below.
+      // Snow scatters the sky's blue back out, so its shade is bluer than the sky light alone.
+      if(uIbl>.5&&uFxHdri>.5){
+        sky=skyIrradiance(N)*uIblDiffuse;
+        float grey=dot(sky,vec3(.2126,.7152,.0722));
+        sky=max(vec3(0.0),grey+(sky-grey)*(1.0+.6*snowy));
+      }
       if(uInterior>.5)sky=sky*.95+uSunColor*.10;
       float direct=ndl;
       vec3 bleed=vec3(0.0);

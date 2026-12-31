@@ -72,6 +72,7 @@ the boom's base, the bed's tilt axis. The game turns parts around their origin a
 | People | 15–25k / ~6k / ~1.5k | 1024 |
 | Props | up to 5k | 1024 |
 | Trees | 3 LODs and an impostor | 1024 |
+| Skies | none | 512 (128 x 512 stack of blur levels) |
 
 Textures are at most 2048 px (1024 px for people and props) and are stored as KTX2. Everything one race loads on the
 Medium preset stays under about 60 MB.
@@ -130,6 +131,33 @@ banks that flash in turn (`barA`, `barB`), lit head, tail and brake lenses, and 
 lenses are drawn in their own hue with the brightest channel at 1, so amber stays amber. `createTruckExtras` adds the
 recovery truck's outriggers, rear work lamps and "TIMBERLINE RALLY RESCUE" lettering. These procedural vehicles are
 the fallback for bought or Blender models; the rally cars below show how a model takes over from a procedural body.
+
+## Skies and image-based light
+
+The world is lit by real skies from Poly Haven (CC0) on Medium and up. Each sky is a 1k `.hdr` listed in
+`assets/source/sources.json` (type `sky`) and fetched with `npm run assets:fetch`. `npm run assets` runs
+`tools/sky.mjs` on it:
+
+1. It finds the sun (the centre of the brightest pixels) and cuts it out, because the game draws its own sun.
+2. It divides the picture by its mean brightness and works out nine spherical-harmonic numbers per colour for the
+   diffuse light.
+3. It shrinks the picture to 128 x 64 and blurs it eight times, by 0 to 64 degrees.
+4. It stacks the eight levels into one 128 x 512 raw RGBA8 KTX2 (`assets/textures/sky-*.ktx2`, 256 KB). The colours
+   are square-rooted and stored as RGBM, so no transcoder is needed.
+
+The sun and the numbers go into `assets/manifest.js`.
+
+In the game, `timberline-sky.js` picks the sky for the time of day (`SKY_FOR_DAY`). It blends towards the overcast
+sky as cloud cover and fog build, and turns the picture so its sun lies under the game's. The brightness comes from
+the game's own sky: reflections are scaled to the procedural sky's average, and diffuse light to the light from
+above. So exposure and tuning are unchanged, and the picture adds colour and direction: a blue clear sky, warmth
+towards the sun, light bouncing off sunlit snow. Snow saturates that sky light, so its shade is blue. Shiny paint,
+glass, metal, ice and wet slush reflect the picture, blurred by their roughness.
+
+Night has no sky picture, because every CC0 night sky we found is lit by town lamps. Night, tunnels, the Garage, Low
+and computers without a graphics processor keep the procedural sky. So do graphics processors with fewer than ten
+texture units. To add a sky, list it in `sources.json` with kind and type `sky`, credit it, then map a time of day to
+it in `SKY_FOR_DAY`.
 
 ## Rally cars
 

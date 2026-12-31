@@ -19,6 +19,7 @@ import {
 } from './asset-pipeline.mjs';
 import { credits } from '../assets/credits.js';
 import { bakePerson, retargetClips, rigifyName } from './people.mjs';
+import { buildSky } from './sky.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...parts) => path.join(root, ...parts);
@@ -40,7 +41,11 @@ for (const asset of sources.assets) {
   }
   // Settings that change the output (which clips, which bones) count as part of the source.
   // So does the people tool for people and clips, so a change in how they are baked makes them again.
-  const tool = ['person', 'clips'].includes(asset.type) ? hash(fs.readFileSync(at('tools/people.mjs'))) : null;
+  const tool = ['person', 'clips'].includes(asset.type)
+    ? hash(fs.readFileSync(at('tools/people.mjs')))
+    : asset.type === 'sky'
+      ? hash(fs.readFileSync(at('tools/sky.mjs')))
+      : null;
   const settings = Buffer.from(JSON.stringify([asset.clips ?? null, asset.rename ?? null, tool]));
   const sourceHash = hash(Buffer.concat([...present.map(([, file]) => fs.readFileSync(at('assets/source', file))), settings]));
   for (const [role, file] of present) {
@@ -88,12 +93,19 @@ for (const asset of sources.assets) {
       fs.writeFileSync(at('assets', name), out.bytes);
       outputs.push({ file: name, role, texture: Math.max(out.width, out.height), bytes: out.bytes.length });
     }
+  } else if (asset.type === 'sky') {
+    // A sky becomes a stack of blurred environment pictures plus its sun and diffuse light numbers.
+    const { bytes, sky } = buildSky(original('hdr'));
+    fs.mkdirSync(at('assets/textures'), { recursive: true });
+    const name = 'textures/' + asset.id + '.ktx2';
+    fs.writeFileSync(at('assets', name), bytes);
+    outputs.push({ file: name, role: 'sky', texture: 512, bytes: bytes.length, sky });
   } else {
     problems.push(asset.id + ': no pipeline for type "' + asset.type + '" yet');
     continue;
   }
   // The game loads people and clips through the model library too.
-  const type = asset.type === 'texture' ? 'texture' : 'model';
+  const type = asset.type === 'texture' || asset.type === 'sky' ? asset.type : 'model';
   manifest.assets[asset.id] = { kind: asset.kind, type, source: sourceHash, pipeline: pipelineVersion, outputs };
   built++;
 }

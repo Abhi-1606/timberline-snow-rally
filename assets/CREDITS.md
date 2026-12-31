@@ -37,7 +37,9 @@ When you add a recording, list it here with its title, author, link, licence and
 
 ## Cars
 
-All cars, in 3D and in the version without WebGL, are drawn by the game's own code in `rally-cars.js`.
+The four rally cars are Blender models (`models/alpine-works*.glb`, `frost-rs*`, `blizzard-gt*`, `timber-x*`) made for
+this project from the game's own designs by `source/blender/build_cars.py`. Without them, and in the version without
+WebGL, the game's own code in `rally-cars.js` draws the cars. The safety fleet is drawn by `timberline-fleet.js`.
 
 ## Pictures
 
@@ -53,8 +55,16 @@ All cars, in 3D and in the version without WebGL, are drawn by the game's own co
 | Spectators, marshals, recovery and rescue crews, tow-truck drivers, drivers and co-drivers (`models/person-*.glb`) | "Universal Base Characters" (Standard) by Quaternius | [itch.io](https://quaternius.itch.io/universal-base-characters), free download, 31 December 2026 | CC0 1.0 (`licenses/universal-base-characters.txt`) | Texture colours baked into the vertices; clothing regions painted from the bone weights and puffed out; eyelashes removed; levels of detail made. The game dresses, colours and sizes every copy. |
 | Standing, walking, kneeling, carrying, cheering and driving (`models/people-clips.glb`) | "Universal Animation Library" and "Universal Animation Library 2" (Standard) by Quaternius | [OpenGameArt: library 1](https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip), [library 2](https://opengameart.org/sites/default/files/universal_animation_library_2standard.zip), 31 December 2026 | CC0 1.0 (`licenses/universal-animation-library.txt`, `licenses/universal-animation-library-2.txt`) | 20 clips chosen; library 1 retargeted from its own skeleton onto the characters' skeleton |
 
+## Skies
+
+Poly Haven winter skies:
+
+| Used for | Title and author | Source | Licence | Changes |
+| --- | --- | --- | --- | --- |
+| Light and reflections in the morning, at midday, at sunset, at blue twilight and under cloud (`textures/sky-*.ktx2`) | "Horn-koppe Snow", "Passendorf Snow" and "Stierberg Sunrise" by Grzegorz Wronkowski; "Birchwood" and "Snow Field" by Sergej Majboroda | [Poly Haven](https://polyhaven.com/hdris), 1k HDR downloads, 31 December 2026 | CC0 1.0 (`licenses/poly-haven-skies.txt`) | Sun cut out, blurred into eight levels, shrunk to 128 x 64 and stored as raw KTX2; diffuse light worked out as spherical harmonics |
+
 ## Models, textures and skies
 
-No others yet. They are made from the originals in `source/` by `npm run assets`, which compresses them, makes their
+No other models or textures yet. They are made from the originals in `source/` by `npm run assets`, which compresses them, makes their
 levels of detail and checks their budgets. See `docs/ART.md`. Each one will be listed here and in `credits.js` with its
 author, source, licence and download date.

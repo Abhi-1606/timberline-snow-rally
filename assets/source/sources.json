@@ -137,6 +137,81 @@
         "lod2": "blender/timber-x-lod2.glb"
       },
       "credit": "Timberline rally cars"
+    },
+    {
+      "id": "sky-morning",
+      "kind": "sky",
+      "type": "sky",
+      "files": {
+        "hdr": "skies/horn-koppe_snow_1k.hdr"
+      },
+      "url": {
+        "hdr": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/horn-koppe_snow_1k.hdr"
+      },
+      "credit": "Poly Haven winter skies",
+      "sha256": {
+        "hdr": "c2af5ce6fd4e4f672e258106aa48cac89379574c7bbe0962898d018e063d8def"
+      }
+    },
+    {
+      "id": "sky-midday",
+      "kind": "sky",
+      "type": "sky",
+      "files": {
+        "hdr": "skies/passendorf_snow_1k.hdr"
+      },
+      "url": {
+        "hdr": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/passendorf_snow_1k.hdr"
+      },
+      "credit": "Poly Haven winter skies",
+      "sha256": {
+        "hdr": "4850ada6523d89600d16404607019c04786745965075b08a0adab696d89d9465"
+      }
+    },
+    {
+      "id": "sky-sunset",
+      "kind": "sky",
+      "type": "sky",
+      "files": {
+        "hdr": "skies/stierberg_sunrise_1k.hdr"
+      },
+      "url": {
+        "hdr": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/stierberg_sunrise_1k.hdr"
+      },
+      "credit": "Poly Haven winter skies",
+      "sha256": {
+        "hdr": "a02e3f768309af281d3e330b81e76a28c4f28c885a21dcdf4bfb5f223f94c98d"
+      }
+    },
+    {
+      "id": "sky-twilight",
+      "kind": "sky",
+      "type": "sky",
+      "files": {
+        "hdr": "skies/birchwood_1k.hdr"
+      },
+      "url": {
+        "hdr": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/birchwood_1k.hdr"
+      },
+      "credit": "Poly Haven winter skies",
+      "sha256": {
+        "hdr": "f2ef11ffae9e49a9f7b1a6931f2050d80b7391bd0762802c051de21915c8f261"
+      }
+    },
+    {
+      "id": "sky-overcast",
+      "kind": "sky",
+      "type": "sky",
+      "files": {
+        "hdr": "skies/snow_field_1k.hdr"
+      },
+      "url": {
+        "hdr": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/snow_field_1k.hdr"
+      },
+      "credit": "Poly Haven winter skies",
+      "sha256": {
+        "hdr": "344b30bc5c9371bd86692c4f68f7fbc58fe3ddaf4388dbd9eb6116a3160fa79e"
+      }
     }
   ]
 }

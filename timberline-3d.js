@@ -18,7 +18,9 @@ import { buildTimberlineLandscape } from './timberline-landscape.js';
 import { buildTimberlineTerrain } from './timberline-terrain.js';
 import { postFrag, quadVert, sceneFragment, shadowFrag, shadowVert, skyFrag, vertexSource } from './timberline-shaders.js';
 import { createWorkshop } from './timberline-workshop.js';
-import { createModels } from './timberline-models.js';
+import { createModels, readFile } from './timberline-models.js';
+import { overcastAmount, readRawKTX2, skyLighting } from './timberline-sky.js';
+import { rallyLog } from './rally-log.js';
 import { createPeople, CROWD_CHEER, CROWD_IDLE, MARSHAL_IDLE } from './timberline-people.js';
 import { manifest } from './assets/manifest.js';
 export const createTimberline3D = function (canvas, course) {
@@ -71,6 +73,7 @@ export const createTimberline3D = function (canvas, course) {
     fleet: () => engine?.fleet() ?? { safety: 0, rescue: 0, parked: 0, marshals: 0 },
     /** Which cars have a Blender body, and how many faces each LOD has. */
     carModels: () => engine?.carModels() ?? [],
+    sky: () => engine?.sky() ?? null,
     // A restored WebGL context loads the manifest's models again; models added by hand must be added again.
     models: {
       add: (id, files) => engine?.models.add(id, files),
@@ -324,7 +327,15 @@ function createTimberlineRenderer(canvas, course) {
         'Body',
         'Wear',
         'Broken',
-        'Shell'
+        'Shell',
+        'EnvA',
+        'EnvB',
+        'Ibl',
+        'EnvMix',
+        'IblReflect',
+        'EnvYaw',
+        'IblDiffuse',
+        'SH'
       ])
       .map(name => [name, gl.getUniformLocation(program, 'u' + name)])
   );
@@ -1209,6 +1220,38 @@ function createTimberlineRenderer(canvas, course) {
   // Ready the people kit (clips, buffers) as soon as the models arrive, not when the first person comes into view.
   manifestLoaded.then(() => people.ready());
   manifestLoaded.then(() => useCarModels());
+  // Real skies for image-based light (task 33). They need two more texture units than the guaranteed eight; without
+  // them, or without the files, the procedural sky lights the world as before.
+  const skies = new Map();
+  const skyOff = { strength: 0, a: null, b: null, mix: 0, yaw: 0, sh: null, reflect: 0, diffuse: [0, 0, 0] };
+  let frameSky = skyOff,
+    frameSkyKey = '';
+  const skiesLoaded =
+    gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 10
+      ? Promise.all(
+          Object.entries(manifest?.assets ?? {})
+            .filter(([, entry]) => entry.type === 'sky')
+            .map(async ([id, entry]) => {
+              try {
+                const output = entry.outputs[0];
+                const { width, height, data } = readRawKTX2(await readFile(new URL('assets/' + output.file, document.baseURI).href));
+                const texture = gl.createTexture();
+                gl.activeTexture(gl.TEXTURE8);
+                gl.bindTexture(gl.TEXTURE_2D, texture);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                gl.activeTexture(gl.TEXTURE0);
+                skies.set(id, { texture, sky: output.sky });
+              } catch (error) {
+                rallyLog.quiet('sky ' + id, error);
+              }
+            })
+        )
+      : Promise.resolve([]);
+  const shFlat = new Float32Array(27);
   // --- Blender-built cars (task 30) ---------------------------------------------------------------------------
   // Each car's model becomes faces in the procedural body's layout (rally-cars.js), so Garage colours, liveries and
   // numbers, dents, cracked glass, lamps that go out, bumpers that hang and fall, dirt, LODs and replays all work
@@ -2607,7 +2650,25 @@ function createTimberlineRenderer(canvas, course) {
     garageRadius = 7.3,
     garageModel = -1;
   const glowOf = (air, night) => air.sun.map((v, i) => v * [0.115, 0.085, 0.055][i] * (night > 0.7 ? 0.25 : 1));
-  function lighting(air, sunDir, lightOrigin = origin, heading = north, night = 0, detail = 2, cover = 0) {
+  function lighting(air, sunDir, lightOrigin = origin, heading = north, night = 0, detail = 2, cover = 0, sky = skyOff) {
+    const a = sky.strength > 0 ? skies.get(sky.a) : null,
+      b = sky.strength > 0 ? skies.get(sky.b) : null;
+    gl.uniform1f(uniforms.Ibl, a && b ? 1 : 0);
+    if (a && b) {
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_2D, a.texture);
+      gl.activeTexture(gl.TEXTURE9);
+      gl.bindTexture(gl.TEXTURE_2D, b.texture);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(uniforms.EnvA, 8);
+      gl.uniform1i(uniforms.EnvB, 9);
+      gl.uniform1f(uniforms.EnvMix, sky.mix);
+      gl.uniform2f(uniforms.EnvYaw, Math.cos(sky.yaw), Math.sin(sky.yaw));
+      gl.uniform1f(uniforms.IblReflect, sky.reflect);
+      gl.uniform3fv(uniforms.IblDiffuse, sky.diffuse);
+      shFlat.set(sky.sh);
+      gl.uniform3fv(uniforms.SH, shFlat);
+    }
     gl.uniform3fv(uniforms.FogColor, air.fog);
     gl.uniform3fv(uniforms.FogGlow, glowOf(air, night));
     gl.uniform3fv(uniforms.Sun, sunDir);
@@ -2754,7 +2815,7 @@ function createTimberlineRenderer(canvas, course) {
     const mirRight = [viewRight[0], -viewRight[1], viewRight[2]];
     const mirUp = [viewUp[0], -viewUp[1], viewUp[2]];
     drawSky(mirRight, mirUp, mirFwd, lensX, lensY, sunDir, air, night, now * 0.001);
-    lighting(air, sunDir, origin, north, night, o.world);
+    lighting(air, sunDir, origin, north, night, o.world, 0, frameSky);
     gl.uniform3fv(uniforms.Eye, mirEye);
     gl.uniform3fv(uniforms.ViewRight, mirRight);
     gl.uniform3fv(uniforms.ViewUp, mirUp);
@@ -3173,6 +3234,13 @@ function createTimberlineRenderer(canvas, course) {
     const sunDir = unit(day.sun);
     const air = geometry.atmosphere(day, conditions, tunnel);
     air.base = playerPosition[1] + 6;
+    // Worked out again only when the time of day, the weather (in 1% steps), the preset or the loaded skies change.
+    const skyKey =
+      day.name + '|' + Math.round(overcastAmount(conditions) * 100) + '|' + (o.detail ?? 2) + '|' + Boolean(tunnel) + '|' + skies.size;
+    if (skyKey !== frameSkyKey) {
+      frameSkyKey = skyKey;
+      frameSky = skyLighting(day, conditions, skies, air, sunDir, { detail: o.detail ?? 2, night: nightFlag, tunnel: Boolean(tunnel) });
+    }
     const budget = frame.renderScale ?? 1;
     const windClock = [(elapsed * 0.001) % 125, motion ? Math.min(0.3, 0.012 + conditions.wind * 0.019) : 0];
     const shadowFocus = add(
@@ -3275,7 +3343,7 @@ function createTimberlineRenderer(canvas, course) {
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
-    lighting(air, sunDir, lampOrigin, carForward, nightFlag, o.world, conditions.cover ?? 0);
+    lighting(air, sunDir, lampOrigin, carForward, nightFlag, o.world, conditions.cover ?? 0, frameSky);
     const drift = motion ? clamp((conditions.wind - 3) / 11, 0, 1) : 0;
     gl.uniform3f(uniforms.Drift, (elapsed * 0.001 * (0.06 + conditions.wind * 0.03)) % 512, (elapsed * 0.001 * 0.11) % 512, drift);
     gl.uniform1f(uniforms.LampStrength, beam);
@@ -3772,6 +3840,8 @@ function createTimberlineRenderer(canvas, course) {
         ? { eye: [...eye], aim: [...viewAim], fov: cameraFov, ground: snowHeight(eye, previousDistance), reach: chaseReach }
         : null,
     solidNear: point => landscape.nearby(point[0], point[2]),
+    sky: () => ({ loaded: [...skies.keys()].sort(), strength: frameSky.strength, a: frameSky.a, b: frameSky.b, mix: frameSky.mix }),
+    skiesLoaded: () => skiesLoaded,
     carModels: () => [...rallyCarModels].map(([index, m]) => ({ index, faces: m.faces?.length ?? 0, simple: m.simple?.length ?? 0 })),
     fleet: () => ({ ...fleetDrawn, marshals: (landscape.parkedFleet ?? []).filter(s => s.kind === 'marshal').length }),
     // Models that are drawn instead of procedural meshes; tests add generated ones.

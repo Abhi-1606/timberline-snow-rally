@@ -87,6 +87,17 @@ export const credits = [
     group: 'Pictures',
     items: [
       {
+        what: 'Skies that light and reflect in the world: Horn-koppe Snow (morning), Passendorf Snow (midday), Stierberg Sunrise (sunset), Birchwood (blue twilight) and Snow Field (overcast)',
+        files: ['textures/sky-*.ktx2'],
+        title: 'Poly Haven winter skies',
+        author: 'Grzegorz Wronkowski and Sergej Majboroda (Poly Haven)',
+        source: 'https://polyhaven.com/hdris',
+        licence: 'CC0-1.0',
+        licenceFile: 'licenses/poly-haven-skies.txt',
+        changes: 'Sun cut out, blurred into eight levels for rough and shiny surfaces, shrunk to 128 x 64, lighting numbers worked out',
+        date: '2026-12-31'
+      },
+      {
         what: 'The four rally cars, rebuilt in Blender from the game\'s own designs',
         files: ['models/alpine-works*.glb', 'models/frost-rs*.glb', 'models/blizzard-gt*.glb', 'models/timber-x*.glb'],
         title: 'Timberline rally cars',
