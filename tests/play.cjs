@@ -1,5 +1,5 @@
 // Plays a real-time Quick Race on every track with every car, with sound on, and watches for errors.
-const { args, launch } = require('./support/browser.cjs');
+const { args, launch, software } = require('./support/browser.cjs');
 const { loose } = require('./support/loose.cjs');
 const { readFileSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -40,6 +40,8 @@ const assert = require('node:assert/strict');
     const views = ['chase', 'hood', 'cockpit', 'chase'];
     const jobs = [];
     for (let car = 0; car < 4; car++) for (let track = 0; track < 5; track++) jobs.push([track, car]);
+    // Software rendering takes most of a minute for each race, so it plays every track and every car once, not every pair.
+    if (software) jobs.splice(0, jobs.length, [0, 0], [1, 1], [2, 2], [3, 3], [4, 0]);
     await Promise.all(
       [0, 1, 2].map(async () => {
         const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
@@ -73,7 +75,9 @@ const assert = require('node:assert/strict');
           }, car);
           assert.equal(heard, true, 'track ' + track + ' car ' + car + ' engine: ' + heard);
           // Five seconds on the race clock, however long that takes here.
-          await page.waitForFunction(() => play.result.raced >= 5000 || play.result.state === 'finished');
+          await page.waitForFunction(() => play.result.raced >= 5000 || play.result.state === 'finished', null, {
+            timeout: software ? 300000 : 120000
+          });
           const r = await page.evaluate(() => play.result),
             label = 'track ' + track + ' car ' + car;
           console.log(

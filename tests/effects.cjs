@@ -1,5 +1,9 @@
 // Effects: rendering switches, wheel trails, spray, forest detail and rival heading.
 
+// A software renderer draws with the lite scene shader and no post pass (timberline-3d.js, timberline-shaders.js),
+// so these switches change nothing there and are only checked on a GPU.
+const gpuOnly = require('./support/browser.cjs').software ? ['roughness', 'reflection', 'sss', 'volumetric', 'motionBlur', 'grade'] : [];
+
 // Formerly tests/build18.cjs.
 async function part1() {
   const { args: browserArgs, launch } = require('./support/browser.cjs');
@@ -46,7 +50,7 @@ async function part1() {
       await page.goto(pathToFileURL(process.cwd() + '/index.html').href);
       const result = await page.evaluate(() => compareEffects());
       console.log(result);
-      for (const [id, [noise, difference]] of Object.entries(result)) assert(difference > noise, id);
+      for (const [id, [noise, difference]] of Object.entries(result)) if (!gpuOnly.includes(id)) assert(difference > noise, id);
       const settings = async () => {
         await page.locator('[data-go=settings]').click();
         await page.locator('[data-go=tab-Graphics]').click();
@@ -139,7 +143,7 @@ async function part2() {
       console.log(result);
       assert.equal(Object.keys(result).length, 12);
       for (const [id, [repeat, changed]] of Object.entries(result))
-        assert(changed > Math.max(0.5, repeat * 3), id + ' ' + repeat + ' ' + changed);
+        if (!gpuOnly.includes(id)) assert(changed > Math.max(0.5, repeat * 3), id + ' ' + repeat + ' ' + changed);
       for (let i = 0; i < 5; i++) {
         const heading = await page.evaluate(i => b19.headings(i), i);
         console.log('Track', i, heading);

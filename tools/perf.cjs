@@ -75,7 +75,8 @@ async function measure(browser, preset, track = 1, frames = frameCount) {
   await cdp.send('Tracing.end');
   await done;
   // Garbage is counted in a second pass, because counting it slows the frames and the collector.
-  const sampled = Math.ceil(frames / 2);
+  // At least 60 frames, so meshes built once as the car drives on do not count as garbage every frame.
+  const sampled = Math.max(60, Math.ceil(frames / 2));
   await cdp.send('HeapProfiler.startSampling', {
     samplingInterval: 4096,
     includeObjectsCollectedByMajorGC: true,
