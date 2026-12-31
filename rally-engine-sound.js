@@ -664,6 +664,30 @@ export const rallyEngineSound = (() => {
           },
           0.09,
           24
+        ),
+      // Two-tone siren (hi-lo), one second each. Whole cycles in each half, so the tones and the loop join cleanly.
+      siren: () =>
+        loop(
+          2,
+          d => {
+            const n = d.length,
+              half = n / 2;
+            for (let i = 0; i < n; i++) {
+              const f = i < half ? 784 : 588,
+                t = (i % half) / RATE;
+              let v = 0;
+              for (const [k, g] of [
+                [1, 1],
+                [3, 0.33],
+                [5, 0.16],
+                [7, 0.08]
+              ])
+                v += Math.sin(TAU * f * k * t) * g;
+              d[i] = Math.tanh(v * 1.4) * 0.9;
+            }
+          },
+          0.2,
+          25
         )
     };
 

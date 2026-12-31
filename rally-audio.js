@@ -52,7 +52,8 @@ export const createRallyAudio = function () {
     'spool',
     'gears',
     'rattle',
-    'winch'
+    'winch',
+    'siren'
   ];
   const store = (key, samples, extra = {}) => {
     const buffer = context.createBuffer(1, samples.length, synth.RATE);
@@ -736,6 +737,9 @@ export const createRallyAudio = function () {
       tone(1180, 0.42, 0.05 * duck, 0, 'square');
     }
     hold('winch', buses.effects, car.recovery === 'winch' ? 0.24 * duck : 0, 0.92, 0.14);
+    // The rescue run comes with its siren on until it reaches the car.
+    const racing = (car.recovery === 'dispatch' || car.recovery === 'approach') && !car.truckReversing;
+    hold('siren', buses.effects, racing ? 0.11 * duck * (car.interior ? 0.5 : 1) : 0, 1, racing ? 0.4 : 1.2);
   }
 
   // --- Single events -----------------------------------------------------------------------------

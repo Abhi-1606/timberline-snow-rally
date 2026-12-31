@@ -6,6 +6,7 @@ import { createTimberlineEffects } from './rally-effects.js';
 import { rallyGarage } from './rally-garage.js';
 import { timberlinePhysics } from './rally-physics.js';
 import { createRecoveryMeshes } from './rally-recovery.js';
+import { createFleetMeshes, createTruckExtras } from './timberline-fleet.js';
 import { createHandProps } from './timberline-props.js';
 import { rallyWeather } from './rally-weather.js';
 import { rallyWinch } from './rally-winch.js';
@@ -65,6 +66,8 @@ export const createTimberline3D = function (canvas, course) {
     viewState: () => engine?.viewState() ?? { mode: 'chase', veil: 0 },
     eyeState: () => engine?.eyeState() ?? null,
     solidNear: point => engine?.solidNear(point) ?? [],
+    /** Safety fleet vehicles drawn last frame, and the parked ones the course has. */
+    fleet: () => engine?.fleet() ?? { safety: 0, rescue: 0, parked: 0, marshals: 0 },
     // A restored WebGL context loads the manifest's models again; models added by hand must be added again.
     models: {
       add: (id, files) => engine?.models.add(id, files),
@@ -567,6 +570,11 @@ function createTimberlineRenderer(canvas, course) {
   const unit = a => scale(a, 1 / (Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1));
   const wrap = (n, size) => ((n % size) + size) % size;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  /** 0 below 0, 1 above 1, an S-curve between. */
+  const smooth01 = t => {
+    const c = clamp(t, 0, 1);
+    return c * c * (3 - 2 * c);
+  };
   const hold = (a, b, t) => a + (b - a) * t;
   const blend = (a, b, t) => vec(hold(a[0], b[0], t), hold(a[1], b[1], t), hold(a[2], b[2], t));
 
@@ -1141,6 +1149,8 @@ function createTimberlineRenderer(canvas, course) {
     }).flat()
   );
   const rescue = createRecoveryMeshes({ mesh: smoothMesh, quad, rgb });
+  const fleet = createFleetMeshes({ mesh: smoothMesh, quad, rgb }),
+    truckKit = createTruckExtras({ mesh: smoothMesh, quad, rgb });
   const effects = createTimberlineEffects(hash);
   const flakeMesh = mesh(effects.flakes, true);
   const sprayMesh = mesh(effects.plumeData, true);
@@ -1199,7 +1209,7 @@ function createTimberlineRenderer(canvas, course) {
     crew = new WeakMap();
   let crowdTime = null;
   // How many people the kit drew in the last frame, and what they were doing, for tests and the performance overlay.
-  const peopleDrawn = { crowd: 0, crew: 0, flags: 0, filming: 0, recoiling: 0, props: 0 };
+  const peopleDrawn = { crowd: 0, crew: 0, rescue: 0, flags: 0, filming: 0, recoiling: 0, props: 0 };
   const handProps = createHandProps({ mesh: smoothMesh, quad, rgb });
   // Stopped or crashed cars this frame, which marshals wave yellow flags for.
   const incidents = [];
@@ -1330,7 +1340,8 @@ function createTimberlineRenderer(canvas, course) {
       gesture = busy === 'wave' ? 'wave' : 'signal';
     }
     if (people.draw(who, clip, dt, floor, right, up, forward, { distance, speed: rate, gesture, breath: who.puff })) {
-      peopleDrawn.crew++;
+      if (role === 'rescue') peopleDrawn.rescue++;
+      else peopleDrawn.crew++;
       if (action === 'extinguisher' || action === 'firstaid') {
         const held = people.hold(who, action === 'extinguisher' ? 'right' : 'left');
         if (held && distance < 80) drawProp(action === 'extinguisher' ? handProps.extinguisher : handProps.bag, held, up, forward);
@@ -2047,6 +2058,25 @@ function createTimberlineRenderer(canvas, course) {
       top = Math.max(...wheels.map(wheel => wheel.height));
     const truck = [pose.x, Math.max(mean, top - 0.14) + 0.017, pose.z];
     draw(rescue.truck, truck, right, vertical, forward);
+    draw(truckKit.marks, truck, right, vertical, forward);
+    draw(truckKit.lampHead, truck, right, vertical, forward);
+    // Work lamps light the deck while the crew works; the outriggers steady the truck while it winches.
+    if (WORK_PHASES.includes(job.phase)) draw(truckKit.lampLit, truck, right, vertical, forward);
+    const rigWanted = RIG_PHASES.includes(job.phase) ? 1 : 0,
+      rigDt = clamp((elapsed - (truckRig.time ?? elapsed)) / 1000, 0, 0.6);
+    truckRig.time = elapsed;
+    truckRig.out = motion && rigDt < 0.5 ? hold(truckRig.out, rigWanted, 1 - Math.exp(-2.2 * rigDt)) : rigWanted;
+    const rig = truckRig;
+    for (const side of [-1, 1]) {
+      const across = scale(right, side),
+        along = scale(forward, side);
+      const root = add(add(add(truck, scale(right, side * 0.24)), scale(forward, -2.9)), scale(vertical, 0.55));
+      draw(truckKit.beam, add(root, scale(across, rig.out * 0.55)), across, vertical, along);
+      const tip = add(root, scale(across, 0.72 + rig.out * 0.55));
+      const foot = ground({ x: tip[0], z: tip[2] });
+      tip[1] = hold(tip[1] + 0.3, foot + 0.83, rig.out);
+      draw(truckKit.leg, tip, across, up, unit(cross(across, up)));
+    }
     for (const wheel of wheels) {
       const travel = clamp(wheel.height + 0.017 - truck[1], -0.12, 0.14);
       const hub = add(add(add(truck, scale(right, wheel.x)), scale(forward, wheel.z)), scale(vertical, 0.43 + travel));
@@ -2221,6 +2251,187 @@ function createTimberlineRenderer(canvas, course) {
       }
     }
   }
+  // --- The safety fleet (task 32) --------------------------------------------------------------------------
+  const WORK_PHASES = ['park', 'exit', 'walk', 'attach', 'return', 'board', 'righting', 'winch', 'secure'],
+    RIG_PHASES = ['righting', 'winch', 'secure'],
+    ON_SCENE = ['park', 'exit', 'walk', 'attach', 'return', 'board', 'righting', 'winch'];
+  const fleetDrawn = { safety: 0, rescue: 0, parked: 0 };
+  const fleetMotion = new Map(),
+    truckRig = { out: 0, time: null };
+  /**
+   * Draws a fleet vehicle at a ground pose, its body riding its four wheels and its wheels turning with how far
+   * it moved since the last frame. `still` vehicles keep the basis worked out the first time.
+   */
+  function drawFleetVehicle(v, key, pose, estimate, elapsed, motion, { flash = true, lamps = true, braking = false, still = false } = {}) {
+    let s = fleetMotion.get(key);
+    const dt = s ? (elapsed - s.time) / 1000 : 0;
+    if (!s || dt < 0 || dt > 0.6 || Math.hypot(pose.x - s.x, pose.z - s.z) > 8) {
+      s = { x: pose.x, z: pose.z, time: elapsed, spin: 0, basis: null };
+      fleetMotion.set(key, s);
+    } else if (dt > 0) {
+      s.spin += ((pose.x - s.x) * Math.sin(pose.yaw) + (pose.z - s.z) * Math.cos(pose.yaw)) / v.radius;
+      s.x = pose.x;
+      s.z = pose.z;
+      s.time = elapsed;
+    }
+    if (!still || !s.basis) {
+      const { offset } = rallyWinch;
+      const ground = p => recoveryProjection(p, estimate).height;
+      const front = v.wheels[0][1],
+        back = v.wheels[2][1],
+        half = v.wheels[1][0];
+      const direction = [Math.sin(pose.yaw), 0, Math.cos(pose.yaw)];
+      const pitch = clamp((ground(offset(pose, 0, front)) - ground(offset(pose, 0, back))) / (front - back), -0.4, 0.4);
+      const roll = clamp((ground(offset(pose, half, 0)) - ground(offset(pose, -half, 0))) / (2 * half), -0.3, 0.3);
+      const forward = unit([direction[0], pitch, direction[2]]);
+      const right = unit(cross(add(up, scale(cross(up, direction), -roll)), forward));
+      const vertical = unit(cross(forward, right));
+      const heights = v.wheels.map(([x, z]) => ground(offset(pose, x, z)) - right[1] * x - forward[1] * z);
+      const mean = heights.reduce((a, b) => a + b, 0) / heights.length;
+      const base = [pose.x, Math.max(mean, Math.max(...heights) - 0.1) + 0.01, pose.z];
+      s.basis = { base, right, vertical, forward, heights };
+    }
+    const { base, right, vertical, forward, heights } = s.basis;
+    if (still) {
+      draw(v.parked, base, right, vertical, forward);
+      if (flash) draw(motion && Math.floor(elapsed * 0.0064) % 2 ? v.barB : v.barA, base, right, vertical, forward);
+      return base;
+    }
+    draw(v.body, base, right, vertical, forward);
+    const spin = s.spin;
+    v.wheels.forEach(([x, z], i) => {
+      const hub = add(
+        add(add(base, scale(right, x)), scale(forward, z)),
+        scale(vertical, v.radius + clamp(heights[i] - base[1], -0.1, 0.1))
+      );
+      draw(
+        v.wheel,
+        hub,
+        right,
+        add(scale(vertical, Math.cos(spin)), scale(forward, Math.sin(spin))),
+        add(scale(forward, Math.cos(spin)), scale(vertical, -Math.sin(spin)))
+      );
+    });
+    if (lamps) {
+      draw(v.head, base, right, vertical, forward);
+      draw(v.tail, base, right, vertical, forward);
+    }
+    if (braking) draw(v.brake, base, right, vertical, forward);
+    // Light-bar banks flash in turn, about three times a second.
+    if (flash) draw(motion && Math.floor(elapsed * 0.0064) % 2 ? v.barB : v.barA, base, right, vertical, forward);
+    return base;
+  }
+  /** Where a fleet vehicle stands on the road: a track distance and a lane (-1…1 across the road). */
+  const roadPose = (distance, lane) => {
+    const pose = recoveryPose(distance, lane);
+    return { ...pose, distance };
+  };
+  // For a crash that needs the truck, a rescue 4x4 runs ahead of the recovery truck, parks past the car and its crew stand by it with
+  // an extinguisher and a first-aid bag until the car is on the truck. Everything follows from the recorded job
+  // (truck position, phase and phase clock), so replays show it too and saved replays need nothing new.
+  let rescueRun = null;
+  function drawRescueRun(job, player, elapsed, motion) {
+    peopleDrawn.rescue = fleetDrawn.rescue = 0;
+    if (!job?.initial || !job.truck || ['survey', 'blocked', 'complete'].includes(job.phase)) return;
+    const key = job.initialDistance ?? job.distance;
+    // A car that needs the truck is a big crash: the rescue 4x4 always comes too.
+    if (!rescueRun || rescueRun.key !== key) rescueRun = { key, crew: [null, null], time: elapsed, gone: 0 };
+    const run = rescueRun;
+    const dt = motion ? clamp((elapsed - run.time) / 1000, 0, 0.1) : 0;
+    run.time = elapsed;
+    const m = unitsPerMeter,
+      side = recoveryProjection(job.initial, key).lane >= 0 ? -1 : 1,
+      park = key + 12 * m;
+    const gap = Math.hypot(job.truck.x - job.initial.x, job.truck.z - job.initial.z);
+    let distance = park,
+      speed = 0;
+    const aboard = run.crew.every(c => !c || c.aboard);
+    if (job.phase === 'dispatch' || job.phase === 'approach') {
+      distance = park - Math.max(0, gap - 16) * m;
+      speed = gap > 16 ? 12 : 0;
+    } else if (job.phase === 'depart' || (job.phase === 'secure' && aboard && run.gone > 0)) {
+      if (aboard) run.gone += dt;
+      distance = park + 0.5 * 2.6 * run.gone * run.gone * m;
+      speed = run.gone * 2.6;
+      if (run.gone > 16) return;
+    }
+    const pose = roadPose(distance, side * 0.55);
+    if (Math.abs(distance - player.distance) > 1700) return;
+    drawFleetVehicle(fleet.rescueCar, 'rescue-run', pose, distance, elapsed, motion, { braking: speed > 0 && speed < 4 });
+    fleetDrawn.rescue = 1;
+    // The crew: out once parked, to the wreck's near side, back in when the car is secured.
+    const parked = ON_SCENE.includes(job.phase) || (job.phase === 'secure' && !aboard);
+    const wreck = job.deckCar ?? job.wreck ?? job.initial;
+    const across = [Math.cos(wreck.yaw), 0, -Math.sin(wreck.yaw)];
+    const near = (pose.x - wreck.x) * across[0] + (pose.z - wreck.z) * across[2] >= 0 ? 1 : -1;
+    const { offset } = rallyWinch;
+    const stations = [offset(wreck, near * 2.1, 0.9), offset(wreck, near * 1.9, -1.1)];
+    const doors = [offset(pose, 1.15, 0.6), offset(pose, -1.15, 0.6)];
+    for (let i = 0; i < 2; i++) {
+      let c = run.crew[i];
+      const wanted = parked && !job.deckCar ? stations[i] : doors[i];
+      if (!c) {
+        if (!parked) continue;
+        c = run.crew[i] = { x: doors[i].x, z: doors[i].z, yaw: pose.yaw, aboard: false };
+      }
+      const dx = wanted.x - c.x,
+        dz = wanted.z - c.z,
+        far = Math.hypot(dx, dz);
+      if (far > 40) {
+        c.x = wanted.x;
+        c.z = wanted.z;
+      } else if (far > 0.05 && dt > 0) {
+        const step = Math.min(far, (far > 12 ? 3 : 1.5) * dt);
+        c.x += (dx / far) * step;
+        c.z += (dz / far) * step;
+        c.yaw = Math.atan2(dx, dz);
+      } else if (parked) c.yaw = Math.atan2(wreck.x - c.x, wreck.z - c.z);
+      c.aboard = !parked && far < 0.3;
+      if (parked) c.aboard = false;
+      if (c.aboard) continue;
+      const dir = [Math.sin(c.yaw), 0, Math.cos(c.yaw)],
+        feet = [c.x, recoveryProjection(c, key).height, c.z];
+      const away = eye ? Math.hypot(feet[0] - eye[0], feet[1] - eye[1], feet[2] - eye[2]) : 10;
+      const medicKneels = i === 1 && parked && far < 0.3;
+      drawCrewMember(
+        c,
+        'rescue',
+        404 + i * 101,
+        { kneel: medicKneels ? 1 : 0, action: i ? 'firstaid' : 'extinguisher', strength: 1 },
+        feet,
+        unit(cross(up, dir)),
+        dir,
+        elapsed,
+        motion,
+        away
+      );
+    }
+  }
+  /** Marshal 4x4s parked behind their posts and the rescue 4x4 at the service canopy. */
+  function drawParkedFleet(elapsed, motion) {
+    fleetDrawn.parked = 0;
+    for (const spot of landscape.parkedFleet ?? []) {
+      if (!eye || Math.hypot(spot.point[0] - eye[0], spot.point[2] - eye[2]) > 190) continue;
+      const pose = { x: spot.point[0], z: spot.point[2], yaw: spot.yaw };
+      drawFleetVehicle(spot.kind === 'rescue' ? fleet.rescueCar : fleet.marshalCar, spot, pose, spot.distance, elapsed, motion, {
+        flash: spot.kind === 'marshal',
+        lamps: false,
+        still: true
+      });
+      fleetDrawn.parked++;
+    }
+  }
+  // The "00" safety car runs the stage just before the start: seen pulling away ahead of the grid in the pre-race shot.
+  function drawSafetyCar(frame, elapsed, motion) {
+    fleetDrawn.safety = 0;
+    if (!(frame.intro > 0) || !frame.player) return;
+    fleetDrawn.safety = 1;
+    const front = Math.max(frame.player.distance, ...(frame.racers ?? []).map(r => r.distance ?? 0));
+    const gone = 1 - frame.intro,
+      distance = front + (12 + 110 * Math.pow(gone, 1.6)) * unitsPerMeter;
+    drawFleetVehicle(fleet.safetyCar, 'safety-car', roadPose(distance, 0), distance, elapsed, motion);
+  }
+
   // Movement of the truck and its crew comes from how the recorded positions change, so replays show it too.
   let driveState = null;
   function truckDrive(job, elapsed) {
@@ -2748,7 +2959,8 @@ function createTimberlineRenderer(canvas, course) {
     const focus =
       cinemaFocus ??
       (frame.intro > 0 && motion
-        ? local(0, 0.95, 8 + 3 * frame.intro)
+        ? // The shot opens on the "00" safety car pulling away up the stage, then settles on the grid.
+          local(0, 0.95, 8 + 3 * frame.intro + 24 * smooth01((frame.intro - 0.55) / 0.45))
         : menu
           ? local(0, 0.89, 0)
           : watchRecovery
@@ -3333,6 +3545,9 @@ function createTimberlineRenderer(canvas, course) {
       gl.uniform1f(uniforms.Interior, 0);
     }
     if (recovery && Math.abs(recovery.distance - player.distance) < 1700) drawRecovery(recovery, elapsed, motion);
+    drawRescueRun(recovery, player, elapsed, motion);
+    drawParkedFleet(elapsed, motion);
+    drawSafetyCar(frame, elapsed, motion);
     // Snow and spray use the scene depth buffer, including opaque cockpit trim.
     gl.enable(gl.BLEND);
     gl.depthMask(false);
@@ -3446,6 +3661,7 @@ function createTimberlineRenderer(canvas, course) {
         ? { eye: [...eye], aim: [...viewAim], fov: cameraFov, ground: snowHeight(eye, previousDistance), reach: chaseReach }
         : null,
     solidNear: point => landscape.nearby(point[0], point[2]),
+    fleet: () => ({ ...fleetDrawn, marshals: (landscape.parkedFleet ?? []).filter(s => s.kind === 'marshal').length }),
     // Models that are drawn instead of procedural meshes; tests add generated ones.
     models: { add: (id, files) => models.add(id, files), has: id => models.has(id), lodFor: models.lodFor },
     people: {

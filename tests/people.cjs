@@ -62,7 +62,17 @@ const assert = require('node:assert/strict');
       tick(s){for(let i=0;i<Math.round(s/STEP);i++)update(STEP);},
       crash(){Object.assign(player,{health:6,distance:490,x:0,heading:course.heading(490),yaw:0});damageCar(player,10);update(STEP);},
       phase(name){for(let i=0;i<11000&&recovery?.phase!==name&&state==='racing';i++)update(STEP);return recovery?.phase;},
-      drawn:()=>scene3D.people.drawn()
+      drawn:()=>scene3D.people.drawn(),
+      fleet:()=>scene3D.fleet(),
+      // The pre-race shot shows the "00" car; the race itself does not. Marshal 4x4s wait at their posts.
+      safety(){
+        selectTrack(2);resetRace();camera.mode='chase';
+        Object.assign(player,{distance:course.length*.02,x:0,yaw:0,speed:0});
+        for(let i=0;i<4;i++)this.frame(i,{state:'countdown',intro:0.7});
+        const intro=scene3D.fleet();
+        this.frame(5);
+        return {intro,race:scene3D.fleet()};
+      }
     };
     resize(); setupSavedRace();`
     );
@@ -94,6 +104,9 @@ const assert = require('node:assert/strict');
     const cabin = await page.evaluate(() => qaPeople.cabin());
     assert(cabin.calling.point > 0.8 && cabin.calling.brace < 0.1, 'the co-driver points while calling: ' + JSON.stringify(cabin.calling));
     assert(cabin.hit.brace > 0.8 && cabin.hit.point < cabin.calling.point, 'both brace on a hit: ' + JSON.stringify(cabin.hit));
+    const safety = await page.evaluate(() => qaPeople.safety());
+    assert(safety.intro.safety === 1 && safety.race.safety === 0, 'the 00 car runs only in the pre-race shot: ' + JSON.stringify(safety));
+    assert(safety.intro.marshals >= 1, 'marshal 4x4s are parked at their posts: ' + JSON.stringify(safety));
     // Roles are dressed for their job.
     const marshal = await page.evaluate(() => qaPeople.look('marshal', 0.4));
     assert(marshal.torso[0] > 0.7 && marshal.hat, 'marshals wear hi-vis and a hat');
@@ -108,6 +121,10 @@ const assert = require('node:assert/strict');
     await page.evaluate(() => qaPeople.tick(1.2));
     await page.drawn(6);
     assert.equal((await page.evaluate(() => qaPeople.drawn())).crew, 3, 'two crew and the driver are drawn');
+    // The rescue 4x4's crew comes out too, with an extinguisher and a first-aid bag.
+    const rescue = await page.evaluate(() => qaPeople.drawn());
+    assert(rescue.rescue === 2 && rescue.props >= 2, 'the rescue crew stands by with their kit: ' + JSON.stringify(rescue));
+    assert.equal((await page.evaluate(() => qaPeople.fleet())).rescue, 1, 'the rescue 4x4 is on scene');
     assert.equal(await page.evaluate(() => qaPeople.phase('attach')), 'attach');
     await page.drawn(6);
     assert((await page.evaluate(() => qaPeople.drawn())).crew >= 2, 'the crew are drawn while they hook up the car');

@@ -26,6 +26,7 @@ export const buildTimberlineLandscape = function ({
     testMarkers = [],
     flags = [],
     watchers = [],
+    parkedFleet = [],
     sources = [],
     lamps = [];
   // Tree entries are [x, y, z, height, seed, species]. The forest module draws them.
@@ -752,19 +753,27 @@ export const buildTimberlineLandscape = function ({
       if (Math.hypot(...[track(a).point[0] - p[0], track(a).point[2] - p[2]]) > 18) continue;
       watchers.push({ point: surface(track(a), xx, heightAt(xx, a)), row: track(a), seed: i + f * 24, marshal: i === 0 });
     }
+    // The post's marshal 4x4, parked nose-out behind the crowd.
+    if (f >= 0.03) {
+      const at = d - 7 * unitsPerMeter,
+        xx = side * (rail(at) + 7),
+        spot = surface(track(at), xx, heightAt(xx, at)),
+        ahead = track(at).forward,
+        yaw = Math.atan2(ahead[0], ahead[2]);
+      if (!rows.some(q => Math.hypot(q[0] - spot[0], q[2] - spot[2]) < rail(at) + 3)) {
+        parkedFleet.push({ kind: 'marshal', point: spot, yaw, distance: at });
+        register(spot, 0, 'vehicle', 'marshal-car-' + f, { wide: 0.95, long: 2.2, yaw });
+      }
+    }
     if (f < 0.03) {
       const base = surface(row, x + side * 4.1, heightAt(x + side * 4.1, d));
       for (const j of [-1, 1])
         for (const k of [-1, 1]) box(out, [base[0] + j * 2.3, base[1], base[2] + k * 2], 0.16, 2.75, 0.16, paint.metal);
       box(out, [base[0], base[1] + 2.72, base[2]], 5.3, 0.36, 4.8, paint.red);
       register(base, 0, 'building', 'service-canopy', { wide: 2.65, long: 2.4, yaw: 0 });
+      // The rescue 4x4 waits at the service canopy (drawn by the scene from the safety fleet).
       const parked = [base[0] + side * 5.3, base[1], base[2] + 3.3];
-      box(out, parked, 2.5, 0.86, 5.9, paint.slate);
-      box(out, [parked[0], parked[1] + 0.8, parked[2] + 1.65], 2.5, 1.65, 2.55, rgb('#254a86'));
-      box(out, [parked[0], parked[1] + 1.47, parked[2] + 2.95], 1.95, 0.63, 0.1, paint.ice);
-      box(out, [parked[0], parked[1] + 2.46, parked[2] + 1.6], 1.35, 0.14, 0.43, paint.amber);
-      for (const j of [-1, 1])
-        for (const k of [-1, 1]) box(out, [parked[0] + j * 1.1, parked[1], parked[2] + k * 1.81], 0.54, 0.7, 0.72, paint.ink);
+      parkedFleet.push({ kind: 'rescue', point: parked, yaw: 0, distance: d });
       register(parked, 0, 'vehicle', 'service-rescue', { wide: 1.4, long: 3, yaw: 0 });
       sign(out, d + 4 * unitsPerMeter, side * (edge + 2.2), 'SERVICE', paint.amber);
     }
@@ -1060,6 +1069,7 @@ export const buildTimberlineLandscape = function ({
     figures: () => figures.values(),
     trees,
     watchers,
+    parkedFleet,
     lamps,
     animate,
     /** The simple modelled figure for a person animate() placed. @param {{ coat: number[], marshal: boolean, pose: number, fine: boolean }} p */

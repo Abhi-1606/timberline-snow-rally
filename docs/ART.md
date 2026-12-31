@@ -119,3 +119,14 @@ hand's place in the world for props. The props (`timberline-props.js`) are model
 furled or open, a phone, an extinguisher and a first-aid bag.
 
 A model in a new rig needs its bones renamed to these, or a rename function like `rigifyName`.
+
+## Safety fleet
+
+`timberline-fleet.js` builds the rescue 4x4, the "00" safety car and the marshal 4x4 from boxes, in the same axes as
+everything else (x right, y up, z forward, metres, ground at 0). Each has a body, four separate wheels, two light-bar
+banks that flash in turn (`barA`, `barB`), lit head, tail and brake lenses, and block lettering from `letters()`. Lit
+lenses are drawn in their own hue with the brightest channel at 1, so amber stays amber. `createTruckExtras` adds the
+recovery truck's outriggers, rear work lamps and "TIMBERLINE RALLY RESCUE" lettering. These procedural vehicles are
+the fallback: a bought or Blender model would be drawn in their place once it is added to the manifest and the scene
+learns to look for it (not wired up yet).
+
