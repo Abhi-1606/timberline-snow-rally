@@ -6,6 +6,9 @@
 // one shared, retargeted file (people-clips) and are matched to each character's bones by name.
 // Without the models the game keeps its procedural figures.
 
+import { identity, worldMatrices } from './rally-gltf.js';
+import { sampleClip } from './rally-animation.js';
+
 /** Clothing regions, as tools/people.mjs paints them into the _REGION attribute. */
 export const REGION = {
   skin: 0,
@@ -293,8 +296,8 @@ export function skinAverage(model) {
 /** Idle clips a spectator picks from, and the ones they switch to when a car comes past. */
 export const CROWD_IDLE = ['idle', 'folded', 'phone', 'talk', 'drink', 'idle', 'folded'];
 export const CROWD_CHEER = ['idle', 'yes', 'idle', 'folded'];
-/** Marshals stand and watch the road. */
-export const MARSHAL_IDLE = ['idle', 'folded'];
+/** Marshals stand and watch the road, a furled flag down at their side. */
+export const MARSHAL_IDLE = ['idle'];
 
 /**
  * Copies a clips file's animations onto a character, matching bones by name.
@@ -311,42 +314,213 @@ export function attachClips(clips, character) {
   }));
 }
 
-/** Rotation of a node in its model's space, from its own and its parents' rotations. @param {any} model @param {number} i */
-function worldRotation(model, i) {
-  let q = [0, 0, 0, 1];
-  for (let n = i; n >= 0; n = model.nodes[n].parent) q = multiply(model.nodes[n].rotation, q);
-  return q;
+// --- Poses over the clips -----------------------------------------------------------------------------
+// Model space: +Y up, +Z the way the person faces, +X their left. A turn is applied in model space after the clip,
+// so a gesture reads the same whatever the clip did to the parents of the bone it moves.
+
+const scratch = { parent: [0, 0, 0, 1], turn: [0, 0, 0, 1], a: [0, 0, 0, 1], b: [0, 0, 0, 1] };
+/** @param {ArrayLike<number>} a @param {ArrayLike<number>} b @param {number[]} out */
+function multiplyInto(a, b, out) {
+  const x = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    y = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    z = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+  out[0] = x;
+  out[1] = y;
+  out[2] = z;
+  out[3] = w;
+  return out;
 }
-/** @param {ArrayLike<number>} a @param {ArrayLike<number>} b @returns {number[]} */
-function multiply(a, b) {
-  return [
-    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
-  ];
+/** Rotation of a node in its model's space, into out. @param {any} model @param {number} i @param {number[]} out */
+function worldRotation(model, i, out) {
+  out[0] = out[1] = out[2] = 0;
+  out[3] = 1;
+  for (let n = i; n >= 0; n = model.nodes[n].parent) multiplyInto(model.nodes[n].rotation, out, out);
+  return out;
 }
-const bones = new WeakMap();
+/**
+ * Turns a bone about a model-space axis by an angle, on top of its current pose.
+ * @param {any} model @param {number} i node index (skipped when below 0) @param {number} ax @param {number} ay @param {number} az unit axis @param {number} angle radians
+ */
+function turnBone(model, i, ax, ay, az, angle) {
+  if (i < 0 || !angle) return;
+  const sin = Math.sin(angle / 2),
+    turn = scratch.turn;
+  turn[0] = ax * sin;
+  turn[1] = ay * sin;
+  turn[2] = az * sin;
+  turn[3] = Math.cos(angle / 2);
+  const node = model.nodes[i],
+    parent =
+      node.parent >= 0
+        ? worldRotation(model, node.parent, scratch.parent)
+        : ((scratch.parent[0] = scratch.parent[1] = scratch.parent[2] = 0), (scratch.parent[3] = 1), scratch.parent);
+  // local' = inverse(parent) × turn × parent × local
+  const wanted = multiplyInto(turn, multiplyInto(parent, node.rotation, scratch.a), scratch.a);
+  parent[0] = -parent[0];
+  parent[1] = -parent[1];
+  parent[2] = -parent[2];
+  node.rotation.set(multiplyInto(parent, wanted, scratch.b));
+}
+/** Bone indices by name, cached per model. */
+const boneCache = new WeakMap();
+const BONES = [
+  'upperarm_l',
+  'upperarm_r',
+  'lowerarm_l',
+  'lowerarm_r',
+  'hand_l',
+  'hand_r',
+  'spine_02',
+  'spine_03',
+  'neck_01',
+  'Head',
+  'foot_l',
+  'foot_r',
+  'pelvis',
+  'clavicle_l',
+  'clavicle_r'
+];
+/** @param {any} model @returns {Record<string, number>} */
+function bonesOf(model) {
+  let found = boneCache.get(model);
+  if (!found) {
+    found = {};
+    for (const name of BONES) found[name] = model.nodes.findIndex((/** @type {any} */ n) => n.name === name);
+    boneCache.set(model, found);
+  }
+  return found;
+}
+
 /**
  * Raises one or both arms and waves them, over whatever clip is playing: a cheer, which the free clips lack.
- * Turns each upper arm about the body's front-to-back axis in model space (+Z faces forward, the left arm is +X).
  * @param {any} model LOD 0 of a person @param {number} amount 0–1 @param {number} time seconds @param {boolean} both
  */
 export function raiseArms(model, amount, time, both) {
-  let found = bones.get(model);
-  if (!found)
-    bones.set(model, (found = ['upperarm_l', 'upperarm_r'].map(name => model.nodes.findIndex((/** @type {any} */ n) => n.name === name))));
-  found.forEach((/** @type {number} */ i, /** @type {number} */ side) => {
-    if (i < 0 || (!both && side === 0)) return;
+  const b = bonesOf(model);
+  for (let side = both ? 0 : 1; side < 2; side++) {
     const sign = side === 0 ? 1 : -1;
-    const angle = sign * amount * (2.5 + 0.3 * Math.sin(time * 9 + side * 1.7));
-    const turn = [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)];
-    const parent = model.nodes[i].parent;
-    const parentWorld = parent >= 0 ? worldRotation(model, parent) : [0, 0, 0, 1];
-    const wanted = multiply(turn, multiply(parentWorld, model.nodes[i].rotation));
-    const local = multiply([-parentWorld[0], -parentWorld[1], -parentWorld[2], parentWorld[3]], wanted);
-    model.nodes[i].rotation.set(local);
+    turnBone(model, side ? b.upperarm_r : b.upperarm_l, 0, 0, 1, sign * amount * (2.5 + 0.3 * Math.sin(time * 9 + side * 1.7)));
+  }
+}
+
+/**
+ * A slow breath: the chest rises and the shoulders lift a little, every few seconds.
+ * @param {any} model @param {number} time seconds @param {number} amount 1 at rest, more after running
+ */
+export function breathe(model, time, amount = 1) {
+  const b = bonesOf(model);
+  const rate = 1.55 + 0.9 * Math.min(1, amount - 1),
+    phase = Math.sin(time * rate);
+  turnBone(model, b.spine_03, 1, 0, 0, -0.022 * amount * phase);
+  turnBone(model, b.clavicle_l, 0, 0, 1, 0.018 * amount * phase);
+  turnBone(model, b.clavicle_r, 0, 0, 1, -0.018 * amount * phase);
+}
+
+/**
+ * Turns the head (and a little of the neck) towards a direction given in model space, within what a neck allows.
+ * @param {any} model @param {number} x @param {number} z where to look, in model space (+Z ahead, +X left) @param {number} amount 0–1
+ */
+export function lookToward(model, x, z, amount) {
+  const b = bonesOf(model);
+  const yaw = Math.max(-1.15, Math.min(1.15, Math.atan2(x, z))) * amount;
+  turnBone(model, b.neck_01, 0, 1, 0, yaw * 0.4);
+  turnBone(model, b.Head, 0, 1, 0, yaw * 0.6);
+}
+
+/**
+ * Arm gestures over the idle clip.
+ *   wave: the right arm up, forearm waving. signal: both arms forward, beckoning (guiding a reversing truck).
+ *   film: the right arm up and forward, holding a phone. flag: a marshal waving a flag overhead.
+ *   brace: both arms up in front, as someone flinches from a car.
+ * @param {any} model @param {string} gesture @param {number} amount 0–1 @param {number} time seconds
+ */
+export function gesture(model, gesture, amount, time) {
+  if (!gesture || amount <= 0) return;
+  const b = bonesOf(model);
+  switch (gesture) {
+    case 'wave':
+      turnBone(model, b.upperarm_r, 0, 0, 1, -2.35 * amount);
+      turnBone(model, b.lowerarm_r, 0, 0, 1, (0.15 + 0.5 * Math.sin(time * 8)) * amount);
+      break;
+    case 'signal':
+      for (const [upper, lower, sign] of /** @type {[number, number, number][]} */ ([
+        [b.upperarm_l, b.lowerarm_l, 1],
+        [b.upperarm_r, b.lowerarm_r, -1]
+      ])) {
+        turnBone(model, upper, 1, 0, 0, -1.45 * amount);
+        turnBone(model, upper, 0, 1, 0, sign * -0.25 * amount);
+        turnBone(model, lower, 1, 0, 0, -(0.5 + 0.75 * (0.5 + 0.5 * Math.sin(time * 5.5))) * amount);
+      }
+      break;
+    case 'film':
+      turnBone(model, b.upperarm_r, 1, 0, 0, -1.2 * amount);
+      turnBone(model, b.upperarm_r, 0, 1, 0, 0.35 * amount);
+      turnBone(model, b.lowerarm_r, 1, 0, 0, -0.75 * amount);
+      break;
+    case 'flag':
+      turnBone(model, b.upperarm_r, 1, 0, 0, -2.5 * amount);
+      turnBone(model, b.upperarm_r, 0, 0, 1, Math.sin(time * 5.2) * 0.75 * amount);
+      break;
+    case 'brace':
+      for (const [upper, lower, sign] of /** @type {[number, number, number][]} */ ([
+        [b.upperarm_l, b.lowerarm_l, 1],
+        [b.upperarm_r, b.lowerarm_r, -1]
+      ])) {
+        turnBone(model, upper, 1, 0, 0, -1.25 * amount);
+        turnBone(model, upper, 0, 1, 0, sign * 0.45 * amount);
+        turnBone(model, lower, 1, 0, 0, -1.3 * amount);
+      }
+      turnBone(model, b.spine_03, 1, 0, 0, 0.18 * amount);
+      break;
+  }
+}
+
+/**
+ * How fast a looping gait clip carries a person, in model units per second at speed 1: twice the distance the feet
+ * travel back and forth over one loop. Playing it at ground speed ÷ this keeps planted feet still.
+ * @param {any} model @param {number} clip index into model.animations
+ */
+export function gaitSpeed(model, clip) {
+  const b = bonesOf(model),
+    animation = model.animations[clip];
+  if (!animation || b.foot_l < 0) return 0;
+  const world = model.nodes.map(() => identity());
+  const saved = model.nodes.map((/** @type {any} */ n) => [n.translation.slice(), n.rotation.slice(), n.scale.slice()]);
+  let low = Infinity,
+    high = -Infinity;
+  const steps = 24;
+  for (let i = 0; i < steps; i++) {
+    const pose = sampleClip(model, clip, (animation.duration * i) / steps);
+    pose.forEach((p, n) => {
+      if (p.translation) model.nodes[n].translation.set(p.translation);
+      if (p.rotation) model.nodes[n].rotation.set(p.rotation);
+      if (p.scale) model.nodes[n].scale.set(p.scale);
+    });
+    worldMatrices(model, world);
+    const z = world[b.foot_l][14] - world[b.pelvis >= 0 ? b.pelvis : 0][14];
+    low = Math.min(low, z);
+    high = Math.max(high, z);
+  }
+  model.nodes.forEach((/** @type {any} */ n, /** @type {number} */ i) => {
+    n.translation.set(saved[i][0]);
+    n.rotation.set(saved[i][1]);
+    n.scale.set(saved[i][2]);
   });
+  return (2 * (high - low)) / (animation.duration || 1);
+}
+
+/**
+ * The clip and playback speed for someone moving over the ground at a speed, so their feet do not slide.
+ * @param {Record<string, number>} gaits natural speed of walk, jog and run (m/s at speed 1)
+ * @param {number} speed m/s over the ground
+ * @returns {{ clip: string, rate: number }}
+ */
+export function gaitFor(gaits, speed) {
+  if (speed < 0.25) return { clip: 'idle', rate: 1 };
+  const clip = speed > 4.2 && gaits.run ? 'run' : speed > 2.3 && gaits.jog ? 'jog' : 'walk';
+  const natural = gaits[clip] || 1.3;
+  return { clip, rate: Math.max(0.35, Math.min(2.2, speed / natural)) };
 }
 
 /**
@@ -360,6 +534,8 @@ export function createPeople(models) {
   /** @type {Map<string, Float32Array>} */
   const dressed = new Map();
   const ids = { male: 'person-male', female: 'person-female' };
+  /** Natural speeds of the gait clips per base character, m/s at playback speed 1. @type {Record<string, Record<string, number>>} */
+  const gaits = {};
 
   function ready() {
     if (attached) return true;
@@ -373,6 +549,12 @@ export function createPeople(models) {
     ])) {
       for (const lod of entry.lods) attachClips(clips.lods[0].model, lod.model);
       averages[base] = skinAverage(entry.lods[0].model);
+      const model = entry.lods[0].model;
+      gaits[base] = {};
+      for (const name of ['walk', 'jog', 'run']) {
+        const index = model.animations.findIndex((/** @type {any} */ a) => a.name === name);
+        if (index >= 0) gaits[base][name] = gaitSpeed(model, index);
+      }
       models.warm(ids[base]);
     }
     attached = true;
@@ -413,10 +595,20 @@ export function createPeople(models) {
    * @param {number} dt seconds since the last frame
    * @param {number[]} position feet on the ground
    * @param {number[]} right @param {number[]} up @param {number[]} forward the way they face
-   * @param {{ distance?: number, visible?: (centre: number[], radius: number) => boolean, speed?: number, fade?: number, bias?: number, wave?: number }} [options]
-   *   wave 0–1 raises the arms in a cheer over the clip
+   * @param {{ distance?: number, visible?: (centre: number[], radius: number) => boolean, speed?: number, fade?: number, bias?: number, wave?: number, gesture?: string, target?: number[] | null, breath?: number }} [options]
+   *   wave 0–1 raises the arms in a cheer over the clip; gesture names an arm gesture (see gesture()); target is a
+   *   world point to turn the head towards; breath is how hard they breathe (1 at rest)
    */
-  function draw(who, clip, dt, position, right, up, forward, { distance = 0, visible, speed = 1, fade = 0.3, bias = 1, wave = 0 } = {}) {
+  function draw(
+    who,
+    clip,
+    dt,
+    position,
+    right,
+    up,
+    forward,
+    { distance = 0, visible, speed = 1, fade = 0.3, bias = 1, wave = 0, gesture: wanted = '', target = null, breath = 1 } = {}
+  ) {
     const mixer = who.copy.mixers[0];
     if (mixer) {
       if (clip !== who.clip) {
@@ -427,7 +619,26 @@ export function createPeople(models) {
     }
     who.time += dt;
     who.wave = (who.wave ?? 0) + (wave - (who.wave ?? 0)) * Math.min(1, dt * 4);
-    if (who.wave > 0.01) raiseArms(who.copy.copies[0], who.wave, who.time, pick(who.seed, 31) < 0.5);
+    const body = who.copy.copies[0];
+    if (who.wave > 0.01) raiseArms(body, who.wave, who.time, pick(who.seed, 31) < 0.5);
+    // Gestures fade in and out; a new one waits until the last has dropped away.
+    if (wanted && wanted !== who.gesture && (who.amount ?? 0) < 0.05) who.gesture = wanted;
+    const goal = wanted && wanted === who.gesture ? 1 : 0;
+    who.amount = (who.amount ?? 0) + (goal - (who.amount ?? 0)) * Math.min(1, dt * 5);
+    if (who.gesture && who.amount > 0.01) gesture(body, who.gesture, who.amount, who.time);
+    breathe(body, who.time + pick(who.seed, 32) * 6, breath);
+    // The head follows a target, easing round rather than snapping.
+    let look = 0;
+    if (target) {
+      const dx = target[0] - position[0],
+        dz = target[2] - position[2];
+      // Model +X is the person's left, which is minus the right they were given.
+      who.lookX = -(dx * right[0] + dz * right[2]);
+      who.lookZ = dx * forward[0] + dz * forward[2];
+      look = 1;
+    }
+    who.gaze = (who.gaze ?? 0) + (look - (who.gaze ?? 0)) * Math.min(1, dt * 3);
+    if (who.gaze > 0.01) lookToward(body, who.lookX ?? 0, who.lookZ ?? 1, who.gaze);
     const { height, width } = who.look;
     const axes = (who.axes ??= [
       [0, 0, 0],
@@ -439,8 +650,41 @@ export function createPeople(models) {
       axes[1][c] = up[c] * height;
       axes[2][c] = forward[c] * width;
     }
+    who.at = position;
     return models.drawInstance(who.copy, position, axes[0], axes[1], axes[2], { distance, visible, bias });
   }
 
-  return { ready, person, draw, lookFor, dispose: (/** @type {any} */ who) => models.dispose(who?.copy) };
+  /**
+   * Where a hand is after draw(), in the world: the grip point, and the way the forearm points (wrist minus elbow).
+   * For props such as a flag, a phone, an extinguisher or a bag.
+   * @param {any} who @param {'left' | 'right'} side
+   * @returns {{ origin: number[], along: number[] } | null}
+   */
+  function hold(who, side) {
+    const model = who?.copy?.copies[0];
+    if (!model || !who.at || !who.axes) return null;
+    const b = bonesOf(model),
+      hand = side === 'left' ? b.hand_l : b.hand_r,
+      elbow = side === 'left' ? b.lowerarm_l : b.lowerarm_r;
+    if (hand < 0 || elbow < 0) return null;
+    const world = worldMatrices(model, (who.world ??= model.nodes.map(() => identity())));
+    const [r, u, f] = who.axes;
+    const place = (/** @type {Float32Array} */ m, /** @type {number[]} */ out) => {
+      for (let c = 0; c < 3; c++) out[c] = who.at[c] - r[c] * m[12] + u[c] * m[13] + f[c] * m[14];
+      return out;
+    };
+    const held = (who.held ??= { origin: [0, 0, 0], along: [0, 0, 0], elbow: [0, 0, 0] });
+    place(world[hand], held.origin);
+    place(world[elbow], held.elbow);
+    const length = Math.hypot(held.origin[0] - held.elbow[0], held.origin[1] - held.elbow[1], held.origin[2] - held.elbow[2]) || 1;
+    for (let c = 0; c < 3; c++) held.along[c] = (held.origin[c] - held.elbow[c]) / length;
+    return held;
+  }
+
+  /** The clip and speed that keep someone's feet planted at a ground speed. @param {any} who @param {number} speed m/s */
+  function gait(who, speed) {
+    return gaitFor(gaits[who.look.base] ?? {}, speed / who.look.height);
+  }
+
+  return { ready, person, draw, hold, gait, gaits: () => gaits, lookFor, dispose: (/** @type {any} */ who) => models.dispose(who?.copy) };
 }

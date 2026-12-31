@@ -57,14 +57,14 @@ export const manifest = {
     "people-clips": {
       "kind": "clips",
       "type": "model",
-      "source": "772df1d45012f1749cb6a9b3c73c3741a75da0715ca4ef4084a322741286588e",
+      "source": "a69fa9e044d613a1c6c00f6baff95362e9de2a17a7cc1e6be41f06ca9a9b06ff",
       "pipeline": 2,
       "outputs": [
         {
           "file": "models/people-clips.glb",
           "lod": 0,
           "triangles": 0,
-          "bytes": 557000
+          "bytes": 604356
         }
       ]
     }

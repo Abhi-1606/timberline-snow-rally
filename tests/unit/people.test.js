@@ -2,7 +2,22 @@ import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { bakePerson, retargetClips, rigifyName, PUFF } from '../../tools/people.mjs';
-import { attachClips, dress, lookFor, REGION, REGION_SCALE, skinAverage, SKIN_TONES } from '../../timberline-people.js';
+import {
+  attachClips,
+  breathe,
+  dress,
+  gaitFor,
+  gaitSpeed,
+  gesture,
+  lookFor,
+  lookToward,
+  REGION,
+  REGION_SCALE,
+  skinAverage,
+  SKIN_TONES
+} from '../../timberline-people.js';
+import { readFileSync } from 'node:fs';
+import { MeshoptDecoder } from 'meshoptimizer';
 import { readGLB, worldMatrices } from '../../rally-gltf.js';
 import { sampleClip } from '../../rally-animation.js';
 
@@ -244,5 +259,99 @@ describe('people kit', () => {
     near(e[1] - s[1], -0.3, 1e-3);
     // The pelvis stays at the target's own height: the source's higher hips are scaled, not copied.
     near(at('pelvis')[1], 1, 1e-3);
+  });
+
+  // Task 29: the real people and clips, as shipped.
+  const shipped = async () => {
+    await MeshoptDecoder.ready;
+    const load = name => readGLB(buffer(readFileSync('assets/models/' + name)), { meshopt: MeshoptDecoder });
+    const [person, clips] = await Promise.all([load('person-male.glb'), load('people-clips.glb')]);
+    attachClips(clips, person);
+    return person;
+  };
+  const named = (model, name) => model.nodes.findIndex(n => n.name === name);
+  const pose = (model, clip, time) => {
+    const index = model.animations.findIndex(a => a.name === clip);
+    sampleClip(model, index, time).forEach((p, n) => {
+      if (p.translation) model.nodes[n].translation.set(p.translation);
+      if (p.rotation) model.nodes[n].rotation.set(p.rotation);
+    });
+    return worldMatrices(model);
+  };
+
+  test('people breathe, turn their heads and gesture over the clip', async () => {
+    const person = await shipped();
+    const chest = named(person, 'spine_03'),
+      head = named(person, 'Head'),
+      hand = named(person, 'hand_r');
+    const rest = pose(person, 'idle', 0.5);
+    const chestAt = rest[chest].slice(),
+      handAt = rest[hand].slice();
+    // A breath moves the chest a little: visible, but never more than a few degrees.
+    breathe(person, 1, 1);
+    const breath = worldMatrices(person)[chest];
+    const moved = Math.hypot(breath[4] - chestAt[4], breath[5] - chestAt[5], breath[6] - chestAt[6]);
+    assert(moved > 0.002 && moved < 0.1, 'the chest moves with a breath: ' + moved);
+    // Looking left turns the face towards +X (the person's left); a neck stops short of looking behind.
+    pose(person, 'idle', 0.5);
+    lookToward(person, 1, 0.2, 1);
+    const turned = worldMatrices(person)[head];
+    pose(person, 'idle', 0.5);
+    lookToward(person, -1, -5, 1);
+    const behind = worldMatrices(person)[head];
+    const facing = m => Math.atan2(m[8], m[10]);
+    assert(facing(turned) > 0.6, 'the head turns towards the left: ' + facing(turned));
+    assert(Math.abs(facing(behind)) < 1.4, 'a neck stops short of looking behind: ' + facing(behind));
+    // A marshal waving a flag lifts the right hand above the head; filming brings it up in front.
+    pose(person, 'idle', 0.5);
+    gesture(person, 'flag', 1, 0);
+    const flag = worldMatrices(person);
+    assert(flag[hand][13] > flag[head][13], 'the flag hand is above the head');
+    pose(person, 'idle', 0.5);
+    gesture(person, 'film', 1, 0);
+    const film = worldMatrices(person);
+    assert(film[hand][13] > handAt[13] + 0.4 && film[hand][14] > handAt[14] + 0.15, 'filming holds the phone up in front');
+  });
+
+  test('walking at the speed its clip is played for keeps planted feet still', async () => {
+    const person = await shipped();
+    const walk = person.animations.findIndex(a => a.name === 'walk');
+    const speed = gaitSpeed(person, walk),
+      duration = person.animations[walk].duration;
+    assert(speed > 0.8 && speed < 1.7, 'a walking pace: ' + speed);
+    const foot = named(person, 'foot_l');
+    // The foot over two loops, moving forward at the ground speed.
+    const steps = 96,
+      track = [];
+    for (let i = 0; i < steps; i++) {
+      const t = (2 * duration * i) / steps;
+      const m = pose(person, 'walk', t % duration);
+      track.push({ t, y: m[foot][13], z: m[foot][14] });
+    }
+    const lowest = Math.min(...track.map(p => p.y));
+    // The worst slip of the planted foot, at a ground speed.
+    const slip = ground => {
+      let worst = 0,
+        start = null;
+      for (const p of track) {
+        if (p.y > lowest + 0.02) {
+          start = null;
+          continue;
+        }
+        const z = p.z + ground * p.t;
+        start ??= z;
+        worst = Math.max(worst, Math.abs(z - start));
+      }
+      return worst;
+    };
+    assert(slip(speed) < 0.08, 'the planted foot stays put at the clip’s own speed: ' + slip(speed));
+    assert(slip(speed * 2) > slip(speed) * 2, 'and slides at twice that speed');
+    // gaitFor picks the clip and playback rate from a ground speed.
+    const gaits = { walk: 1.1, jog: 2.8, run: 3.6 };
+    assert.deepEqual(gaitFor(gaits, 0), { clip: 'idle', rate: 1 });
+    assert.equal(gaitFor(gaits, 1.1).clip, 'walk');
+    near(gaitFor(gaits, 1.1).rate, 1);
+    assert.equal(gaitFor(gaits, 3).clip, 'jog');
+    assert.equal(gaitFor(gaits, 6).clip, 'run');
   });
 });

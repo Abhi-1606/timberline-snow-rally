@@ -54,7 +54,8 @@
           "interact": "Interact",
           "pickup": "PickUp_Table",
           "sit": "Sitting_Idle_Loop",
-          "crouch": "Crouch_Idle_Loop"
+          "crouch": "Crouch_Idle_Loop",
+          "run": "Sprint_Loop"
         },
         "ual2": {
           "folded": "Idle_FoldArms_Loop",
@@ -65,7 +66,8 @@
           "carry": "Walk_Carry_Loop",
           "yes": "Yes",
           "no": "Idle_No_Loop",
-          "drink": "Consume"
+          "drink": "Consume",
+          "recoil": "Hit_Knockback"
         }
       },
       "credit": "Universal Animation Library"

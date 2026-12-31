@@ -108,7 +108,14 @@ Clips live in one file, `models/people-clips.glb` (type `clips`). It holds the s
 each character by bone name. Library 2 already uses this skeleton. Library 1 uses Rigify names (`rigifyName` maps them)
 and is retargeted in world space against both rigs' T-poses; only the pelvis keeps a translation, scaled by hip height.
 The game's clip names are `idle`, `walk`, `jog`, `drive`, `kneel`, `talk`, `push`, `interact`, `pickup`, `sit`,
-`crouch`, `folded`, `cheer`, `rail`, `phone`, `lantern`, `carry`, `yes`, `no` and `drink`. A raised-arms cheer is done
-in code (`raiseArms`), since no free clip has one.
+`crouch`, `run`, `folded`, `cheer`, `rail`, `phone`, `lantern`, `carry`, `yes`, `no`, `drink` and `recoil`.
+
+What no free clip has is done in code, by turning bones about model-space axes after the clip (`turnBone`): a cheer
+(`raiseArms`), breathing (`breathe`), the head following a car (`lookToward`), and the gestures `wave`, `signal` (both
+arms beckoning a reversing truck), `film` (a phone held up), `flag` (a marshal waving overhead) and `brace` (flinching
+from a car). `gaitSpeed` measures how fast each gait clip carries a person (twice the foot's travel per loop), and
+`gaitFor` plays walk, jog or run at ground speed ÷ that, so planted feet stay still. `people.hold(who, side)` gives a
+hand's place in the world for props. The props (`timberline-props.js`) are modelled about their grip: the yellow flag,
+furled or open, a phone, an extinguisher and a first-aid bag.
 
 A model in a new rig needs its bones renamed to these, or a rename function like `rigifyName`.

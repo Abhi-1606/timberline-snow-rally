@@ -1,5 +1,7 @@
-// People (task 28): spectators, marshals, the recovery crew and the driver are drawn from the people kit once its
-// models load, dressed per role, with no WebGL errors; and the built copy loads them when opened from disk.
+// People (tasks 28 and 29): spectators, marshals, the recovery crew and the driver are drawn from the people kit once
+// its models load, dressed per role, with no WebGL errors; and the built copy loads them when opened from disk.
+// Task 29: marshals carry a yellow flag and wave it at an incident, spectators flinch back from a car passing close (not
+// from a camera cut), gait clips match real walking and running speeds, and the crew in the car brace and point.
 const { args, launch } = require('./support/browser.cjs');
 const { loose } = require('./support/loose.cjs');
 const { existsSync, readFileSync } = require('node:fs');
@@ -20,17 +22,42 @@ const assert = require('node:assert/strict');
     window.qaPeople={
       ready:()=>scene3D.people.ready(),
       look:(role,seed)=>scene3D.people.look(role,seed),
-      crowd(){
-        selectTrack(1);resetRace();
+      frame(i,extra={}){
+        scene3D.render({player,racers,recovery:null,state:'racing',options:{...options,world:2,res:100,snow:0,shadow:0,detail:2},width:960,height:540,dt:1/30,
+          elapsed:40000+i*33,now:40000+i*33,day:trackData.daylight[1],conditions:weatherNow,roadState,cameraCut:i===0,motion:true,shake:0,camera,steering:0,renderScale:1,...extra});
+        return scene3D.people.drawn();
+      },
+      crowd(extra){
+        selectTrack(1);resetRace();camera.mode='chase';
         Object.assign(player,{distance:course.length*.0175,x:1.6,yaw:100,speed:0});
         let drawn;
-        for(let i=0;i<8;i++){
-          scene3D.render({player,racers,recovery:null,state:'racing',options:{...options,world:2,res:100,snow:0,shadow:0,detail:2},width:960,height:540,dt:1/30,
-            elapsed:40000+i*33,now:40000+i*33,day:trackData.daylight[1],conditions:weatherNow,roadState,cameraCut:i===0,motion:true,shake:0,camera,steering:0,renderScale:1});
-          drawn=scene3D.people.drawn();
-        }
+        for(let i=0;i<8;i++)drawn=this.frame(i,extra);
         const gl=sceneCanvas.getContext('webgl');
         return {...drawn,error:gl.getError()};
+      },
+      // Drives past the same crowd at a speed (m/s), close to the fence; returns the most people flinching at once.
+      pass(speed,x){
+        selectTrack(1);resetRace();camera.mode='chase';
+        const start=course.length*.0175-40*course.ratio;let most=0;
+        for(let i=0;i<90;i++){
+          Object.assign(player,{distance:start+speed*course.ratio*i/30,x,yaw:0,speed:speed*3.6});
+          most=Math.max(most,this.frame(i).recoiling);
+        }
+        return most;
+      },
+      gaits:()=>scene3D.people.gaits(),
+      // The crew in the car: a hit makes both brace; calling a sharp corner, the co-driver points.
+      cabin(){
+        selectTrack(1);resetRace();camera.mode='cockpit';options.notesModel=true;
+        let d=200;for(;d<course.length-100;d+=5){const t=course.heading(d+70)-course.heading(d);if(Math.abs(Math.atan2(Math.sin(t),Math.cos(t)))>0.6)break;}
+        Object.assign(player,{distance:d,x:0,yaw:0,speed:60,impactVisual:0});
+        for(let i=0;i<30;i++)this.frame(i,{calling:true});
+        const calling=scene3D.people.cabin();
+        player.impactVisual=0.8;
+        for(let i=30;i<36;i++)this.frame(i,{calling:true});
+        const hit=scene3D.people.cabin();
+        camera.mode='chase';player.impactVisual=0;
+        return {calling,hit};
       },
       tick(s){for(let i=0;i<Math.round(s/STEP);i++)update(STEP);},
       crash(){Object.assign(player,{health:6,distance:490,x:0,heading:course.heading(490),yaw:0});damageCar(player,10);update(STEP);},
@@ -47,6 +74,26 @@ const assert = require('node:assert/strict');
     const crowd = await page.evaluate(() => qaPeople.crowd());
     assert.equal(crowd.error, 0, 'no WebGL error');
     assert(crowd.crowd >= 3, 'spectators drawn from the kit: ' + crowd.crowd);
+    // The marshal carries a furled yellow flag, and waves it while a car is being recovered nearby.
+    assert(crowd.props >= 1 && crowd.flags === 0, 'a furled flag, not waved: ' + JSON.stringify(crowd));
+    const incident = await page.evaluate(() => qaPeople.crowd({ recovery: 'hooked' }));
+    assert(incident.flags >= 1, 'the marshal waves the flag at an incident: ' + JSON.stringify(incident));
+    // A camera cut onto the crowd is not a car rushing past: nobody flinches.
+    assert.equal(crowd.recoiling, 0, 'no one flinches at a camera cut');
+    // A car passing close and fast makes people flinch and step back; one crawling past does not.
+    assert.equal(await page.evaluate(() => qaPeople.pass(4, 2)), 0, 'nobody flinches at a car crawling past');
+    const fast = await page.evaluate(() => qaPeople.pass(25, 2));
+    assert(fast >= 1, 'spectators flinch from a car passing fast: ' + fast);
+    // Walking, jogging and running clips carry a person at real speeds, so ground speed sets their playback.
+    const gaits = await page.evaluate(() => qaPeople.gaits());
+    for (const base of ['male', 'female']) {
+      const g = gaits[base];
+      assert(g.walk > 0.9 && g.walk < 1.6 && g.jog > 2.2 && g.jog < 3.5 && g.run > 3 && g.run < 4.8, base + ' gaits ' + JSON.stringify(g));
+    }
+    // In the car: the co-driver points into a sharp corner while calling it, and both brace on a hit.
+    const cabin = await page.evaluate(() => qaPeople.cabin());
+    assert(cabin.calling.point > 0.8 && cabin.calling.brace < 0.1, 'the co-driver points while calling: ' + JSON.stringify(cabin.calling));
+    assert(cabin.hit.brace > 0.8 && cabin.hit.point < cabin.calling.point, 'both brace on a hit: ' + JSON.stringify(cabin.hit));
     // Roles are dressed for their job.
     const marshal = await page.evaluate(() => qaPeople.look('marshal', 0.4));
     assert(marshal.torso[0] > 0.7 && marshal.hat, 'marshals wear hi-vis and a hat');
@@ -85,7 +132,9 @@ const assert = require('node:assert/strict');
         await raw.close();
       }
     } else console.log('dist/ is missing (npm run build): the from-disk check was skipped');
-    console.log('PASS spectators, marshal, crew and driver drawn from the people kit; roles dressed; built copy loads them from disk');
+    console.log(
+      'PASS people drawn from the kit and dressed; flags, flinching, gait speeds and the crew in the car; built copy loads them from disk'
+    );
   } finally {
     await browser.close();
   }

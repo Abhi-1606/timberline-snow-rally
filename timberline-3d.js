@@ -6,6 +6,7 @@ import { createTimberlineEffects } from './rally-effects.js';
 import { rallyGarage } from './rally-garage.js';
 import { timberlinePhysics } from './rally-physics.js';
 import { createRecoveryMeshes } from './rally-recovery.js';
+import { createHandProps } from './timberline-props.js';
 import { rallyWeather } from './rally-weather.js';
 import { rallyWinch } from './rally-winch.js';
 import { createTimberlineForest } from './timberline-forest.js';
@@ -73,7 +74,9 @@ export const createTimberline3D = function (canvas, course) {
     people: {
       ready: () => Boolean(engine?.people.ready()),
       drawn: () => engine?.people.drawn() ?? { crowd: 0, crew: 0 },
-      look: (role, seed) => engine?.people.look(role, seed) ?? null
+      look: (role, seed) => engine?.people.look(role, seed) ?? null,
+      cabin: () => engine?.people.cabin() ?? null,
+      gaits: () => engine?.people.gaits() ?? {}
     }
   };
 };
@@ -1195,34 +1198,103 @@ function createTimberlineRenderer(canvas, course) {
   const crowd = new Map(),
     crew = new WeakMap();
   let crowdTime = null;
-  // How many people the kit drew in the last frame, for tests and the performance overlay.
-  const peopleDrawn = { crowd: 0, crew: 0 };
+  // How many people the kit drew in the last frame, and what they were doing, for tests and the performance overlay.
+  const peopleDrawn = { crowd: 0, crew: 0, flags: 0, filming: 0, recoiling: 0, props: 0 };
+  const handProps = createHandProps({ mesh: smoothMesh, quad, rgb });
+  // Stopped or crashed cars this frame, which marshals wave yellow flags for.
+  const incidents = [];
+  const carTrack = { at: null, speed: 0 };
+  const propAxes = { right: [0, 0, 0], up: [0, 0, 0], forward: [0, 0, 0] };
+  // Draws a prop at a person's hand. `up` runs along the prop; `face` is the way its front should look.
+  function drawProp(net, held, upAxis, face) {
+    const { right, up, forward } = propAxes;
+    const u = unit(upAxis);
+    for (let c = 0; c < 3; c++) up[c] = u[c];
+    const r = unit(cross(up, face));
+    for (let c = 0; c < 3; c++) right[c] = r[c];
+    const f = cross(right, up);
+    for (let c = 0; c < 3; c++) forward[c] = f[c];
+    draw(net, held.origin, right, up, forward);
+    peopleDrawn.props++;
+  }
+  // Distance on the ground from a point to the segment a car drove along.
+  function sweptGap(p, a, b) {
+    const dx = b[0] - a[0],
+      dz = b[2] - a[2],
+      length = dx * dx + dz * dz;
+    const t = length ? clamp(((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / length, 0, 1) : 0;
+    return Math.hypot(p[0] - (a[0] + dx * t), p[2] - (a[2] + dz * t));
+  }
   // Draws one spectator or marshal from the landscape. Returns false when the kit is not loaded.
   function drawCrowdMember(p, dt, eye, car, world = 2) {
     if (p.seed == null || !people.ready()) return false;
     let who = crowd.get(p.seed);
     if (!who) crowd.set(p.seed, (who = people.person(p.marshal ? 'marshal' : 'spectator', p.seed)));
     if (!who) return false;
-    const distance = Math.hypot(p.position[0] - eye[0], p.position[1] - eye[1], p.position[2] - eye[2]);
-    // People cheer while a car is close, and stand about otherwise.
-    const near = car && Math.hypot(p.position[0] - car[0], p.position[2] - car[2]) < 45;
-    const list = near ? CROWD_CHEER : p.marshal ? MARSHAL_IDLE : CROWD_IDLE;
     // The landscape's facing is the procedural figures' back; models face the other way, towards the road.
     const facing = [-p.forward[0], -p.forward[1], -p.forward[2]],
       side = [-p.right[0], -p.right[1], -p.right[2]];
-    // Half the spectators throw their arms up while a car is close; the rest nod or watch.
-    const wave = near && !p.marshal && Math.floor(p.seed * 13) % 2 === 0 ? 1 : 0;
-    if (
-      people.draw(who, list[Math.floor(p.seed * 7) % list.length], dt, p.position, side, up, facing, {
-        distance,
-        bias: world === 0 ? 0.4 : 0.7,
-        wave
-      })
-    )
-      peopleDrawn.crowd++;
+    const gap = car ? Math.hypot(p.position[0] - car[0], p.position[2] - car[2]) : Infinity;
+    // The closest the car came since the last frame, so a fast car at a low frame rate cannot skip past someone.
+    const passed = car && carTrack.from ? sweptGap(p.position, carTrack.from, car) : gap;
+    // People cheer while a car is close, and stand about otherwise.
+    const near = gap < 45;
+    // A fast car passing close makes people flinch and step back from the road: never towards it.
+    who.react = Math.max(0, (who.react ?? 0) - dt);
+    if (passed < 9 && carTrack.speed > 8 && !who.react && !who.reacted) {
+      who.react = 0.83;
+      who.reacted = true;
+    }
+    if (gap > 30) who.reacted = false;
+    who.back = (who.back ?? 0) + ((gap < 25 && who.reacted ? 1.3 : 0) - (who.back ?? 0)) * Math.min(1, dt * (who.react ? 6 : 0.8));
+    const place = (who.place ??= [0, 0, 0]);
+    for (let c = 0; c < 3; c++) place[c] = p.position[c] - facing[c] * who.back;
+    const distance = Math.hypot(place[0] - eye[0], place[1] - eye[1], place[2] - eye[2]);
+    const idle = (p.marshal ? MARSHAL_IDLE : CROWD_IDLE)[Math.floor(p.seed * 7) % (p.marshal ? MARSHAL_IDLE : CROWD_IDLE).length];
+    const filmer = !p.marshal && idle === 'phone';
+    // Marshals wave their yellow flag while a car is stopped or crashed within sight down the road.
+    const waving = p.marshal && incidents.some(q => Math.hypot(q[0] - place[0], q[2] - place[2]) < 250);
+    let clip = near && !p.marshal ? CROWD_CHEER[Math.floor(p.seed * 7) % CROWD_CHEER.length] : idle;
+    let action = '';
+    if (who.react) {
+      clip = 'recoil';
+      action = 'brace';
+    } else if (waving) {
+      clip = 'idle';
+      action = 'flag';
+    } else if (filmer && near) {
+      clip = 'idle';
+      action = 'film';
+    }
+    // Half the spectators throw their arms up while a car is close; the rest nod, film or watch.
+    const wave = near && !p.marshal && !filmer && !who.react && Math.floor(p.seed * 13) % 2 === 0 ? 1 : 0;
+    const drawn = people.draw(who, clip, dt, place, side, up, facing, {
+      distance,
+      bias: world === 0 ? 0.4 : 0.7,
+      wave,
+      gesture: action,
+      target: gap < 70 ? car : null
+    });
+    if (!drawn) return true;
+    peopleDrawn.crowd++;
+    if (action === 'flag') peopleDrawn.flags++;
+    if (action === 'film') peopleDrawn.filming++;
+    if (action === 'brace') peopleDrawn.recoiling++;
+    if (distance < 60 && (p.marshal || filmer)) {
+      const held = people.hold(who, 'right');
+      if (held) {
+        if (p.marshal) drawProp(waving ? handProps.flag : handProps.furled, held, held.along, facing);
+        else {
+          const toCar = car ? unit([car[0] - place[0], 0, car[2] - place[2]]) : facing;
+          drawProp(handProps.phone, held, up, [-toCar[0], 0, -toCar[2]]);
+        }
+      }
+    }
     return true;
   }
-  // Draws a recovery crew member or the driver from the kit, playing what their pose says they are doing.
+  // Draws a recovery or rescue crew member, or the driver, from the kit, playing what their pose says they are doing.
+  // Walking, jogging and running follow how fast they really move over the ground, so their feet stay planted.
+  // Rescue crews carry an extinguisher (action 'extinguisher') or a first-aid bag ('firstaid').
   function drawCrewMember(actor, role, seed, pose, floor, right, forward, elapsed, motion, distance) {
     if (!people.ready()) return false;
     let who = crew.get(actor);
@@ -1230,22 +1302,40 @@ function createTimberlineRenderer(canvas, course) {
     if (!who) return false;
     const dt = motion && who.last != null ? clamp((elapsed - who.last) / 1000, 0, 0.1) : 0;
     who.last = elapsed;
-    const { stride, kneel, action, strength } = pose;
+    const ground = dt > 0 && who.from ? Math.hypot(floor[0] - who.from[0], floor[2] - who.from[2]) / dt : 0;
+    who.from = keep((who.from ??= [0, 0, 0]), floor);
+    // Smoothed, so one uneven step does not flick between clips.
+    who.pace = (who.pace ?? 0) + (Math.min(ground, 8) - (who.pace ?? 0)) * Math.min(1, dt * 6);
+    // Out of breath for a while after running.
+    who.puff = Math.max(1, (who.puff ?? 1) + (who.pace > 3 ? dt * 0.4 : -dt * 0.1));
+    who.puff = Math.min(1.8, who.puff);
+    const { kneel, action, strength } = pose;
     const busy = strength > 0.5 ? action : '';
-    const clip =
-      kneel > 0.5
-        ? 'kneel'
-        : busy === 'carry'
-          ? 'carry'
-          : busy === 'winch'
-            ? 'interact'
-            : busy === 'wave' || busy === 'guide'
-              ? 'cheer'
-              : stride > 0.15
-                ? 'walk'
-                : 'idle';
-    if (people.draw(who, clip, dt, floor, right, up, forward, { distance, speed: clip === 'walk' ? clamp(stride * 1.2, 0.6, 1.4) : 1 }))
+    const moving = people.gait(who, who.pace);
+    let clip = moving.clip,
+      rate = moving.rate,
+      gesture = '';
+    if (kneel > 0.5) {
+      clip = 'kneel';
+      rate = 1;
+    } else if (busy === 'carry' && moving.clip !== 'idle') {
+      clip = 'carry';
+      rate = moving.rate;
+    } else if (busy === 'winch') {
+      clip = 'interact';
+      rate = 1;
+    } else if (busy === 'wave' || busy === 'guide') {
+      // A wave sends the truck off; guiding beckons it back with both arms.
+      clip = moving.clip === 'idle' ? 'idle' : moving.clip;
+      gesture = busy === 'wave' ? 'wave' : 'signal';
+    }
+    if (people.draw(who, clip, dt, floor, right, up, forward, { distance, speed: rate, gesture, breath: who.puff })) {
       peopleDrawn.crew++;
+      if (action === 'extinguisher' || action === 'firstaid') {
+        const held = people.hold(who, action === 'extinguisher' ? 'right' : 'left');
+        if (held && distance < 80) drawProp(action === 'extinguisher' ? handProps.extinguisher : handProps.bag, held, up, forward);
+      }
+    }
     return true;
   }
   // Draws a car from its model, with each wheel node steered and spun. Returns false when the car has no model.
@@ -1303,6 +1393,9 @@ function createTimberlineRenderer(canvas, course) {
   let wheelAngle = 0,
     headYaw = 0,
     headPitch = 0;
+  // The crew in the car: how far the driver leans into the corner, how hard both brace for a hit, and the co-driver
+  // pointing towards the corner they are calling. The state is shared with tests through people.crewState().
+  const cabinCrew = { lean: 0, brace: 0, point: 0, side: 1 };
   // Chase camera. It is fixed to the car along the road, so speed never pulls it away. Only its swing,
   // the ride over bumps and the distance to obstacles are eased.
   let chaseLive = false,
@@ -1660,11 +1753,24 @@ function createTimberlineRenderer(canvas, course) {
       cockpit.brakePivot[1] + Math.sin(leverAngle) * 0.26 + 0.017,
       cockpit.brakePivot[2] + Math.cos(leverAngle) * 0.26 - 0.022
     ];
+    // Both brace at once on a hit and let go slowly; the driver turns their head into the corner they are steering for.
+    const hit = frame.motion ? clamp((player.impactVisual ?? 0) * 2.2, 0, 1) : 0;
+    cabinCrew.brace =
+      hit > cabinCrew.brace ? hold(cabinCrew.brace, hit, 1 - Math.exp(-30 * dt)) : hold(cabinCrew.brace, hit, 1 - Math.exp(-2.5 * dt));
+    cabinCrew.lean = hold(cabinCrew.lean, frame.motion ? clamp(-wheelAngle * 0.38, -0.42, 0.42) : 0, 1 - Math.exp(-4 * dt));
     if (mode !== 'cockpit') {
-      const face = unit(add(scale(forward, Math.cos(headYaw)), scale(right, Math.sin(headYaw))));
+      const yaw = headYaw + cabinCrew.lean * (1 - cabinCrew.brace),
+        pitch = headPitch - cabinCrew.brace * 0.3;
+      const face = unit(add(scale(forward, Math.cos(yaw)), scale(right, Math.sin(yaw))));
       const headRight = unit(cross(vertical, face));
-      const gaze = unit(add(scale(face, Math.cos(headPitch)), scale(vertical, Math.sin(headPitch))));
-      draw(cockpit.helmet, place([-0.4, 1.3, -0.61]), headRight, unit(cross(gaze, headRight)), gaze);
+      const gaze = unit(add(scale(face, Math.cos(pitch)), scale(vertical, Math.sin(pitch))));
+      draw(
+        cockpit.helmet,
+        place([-0.4, 1.3 - cabinCrew.brace * 0.03, -0.61 - cabinCrew.brace * 0.04]),
+        headRight,
+        unit(cross(gaze, headRight)),
+        gaze
+      );
     }
     if (frame.options.notesModel && mode === 'cockpit') {
       const movement = frame.motion;
@@ -1675,7 +1781,12 @@ function createTimberlineRenderer(canvas, course) {
           ? 0.21 + 0.035 * Math.sin(frame.elapsed * 0.022)
           : 0.12 + 0.08 * Math.sin(frame.elapsed * 0.0012)
         : 0.13;
-      const bend = unit(add(forward, scale(vertical, -pageLook)));
+      // Calling a sharp corner, the co-driver points the way it goes with the hand nearer the driver.
+      const d = player.distance ?? 0,
+        turn = Math.atan2(Math.sin(course.heading(d + 70) - course.heading(d)), Math.cos(course.heading(d + 70) - course.heading(d)));
+      if (Math.abs(turn) > 0.35) cabinCrew.side = Math.sign(turn);
+      cabinCrew.point = hold(cabinCrew.point, talking && Math.abs(turn) > 0.35 && cabinCrew.brace < 0.3 ? 1 : 0, 1 - Math.exp(-7 * dt));
+      const bend = unit(add(forward, scale(vertical, -pageLook - cabinCrew.brace * 0.25)));
       const verticalHead = unit(cross(bend, right));
       const shift = 0.45;
       draw(cockpit.reader, place([shift, 0, -0.62 + lean]), right, vertical, forward);
@@ -1686,7 +1797,12 @@ function createTimberlineRenderer(canvas, course) {
       draw(cockpit.tablet, place([shift, 0.76, page]), right, notebookUp, notebookForward);
       for (const side of [-1, 1]) {
         const joint = place([shift + side * 0.18, 0.92, -0.54 + lean]);
-        const grip = place([shift + side * 0.116, 0.759, page - 0.05]);
+        // Reading: both hands on the notes. Pointing: the inner hand reaches out towards the corner. Bracing: both
+        // hands go flat on the dashboard.
+        let spot = [shift + side * 0.116, 0.759, page - 0.05];
+        if (side < 0) spot = blend(spot, [shift - 0.12 + cabinCrew.side * 0.22, 1.0, 0.36], cabinCrew.point);
+        spot = blend(spot, [shift + side * 0.21, 1.02, 0.43], cabinCrew.brace);
+        const grip = place(spot);
         const axis = subtract(grip, joint),
           across = unit(cross(vertical, axis));
         draw(cockpit.arm, joint, across, unit(cross(axis, across)), axis);
@@ -1709,7 +1825,8 @@ function createTimberlineRenderer(canvas, course) {
         wheelY = 0.078;
       let hand = [center[0] + c * wheelX - s * wheelY, center[1] + s * wheelX + c * wheelY, center[2] - 0.033];
       if (side > 0) {
-        const reach = Math.max(brakeReach, Math.sin((gearReach / 0.46) * Math.PI) * 0.96);
+        // Bracing for a hit, both hands stay on the wheel.
+        const reach = Math.max(brakeReach, Math.sin((gearReach / 0.46) * Math.PI) * 0.96) * (1 - cabinCrew.brace);
         hand = blend(hand, brakeReach > 0.12 ? brakeGrip : gearGrip, reach);
       }
       const shoulder = [-0.4 + side * 0.198, 1.031, -0.68];
@@ -2944,7 +3061,26 @@ function createTimberlineRenderer(canvas, course) {
     }
     const crowdDt = motion && crowdTime != null ? clamp((elapsed - crowdTime) / 1000, 0, 0.1) : 0;
     crowdTime = elapsed;
-    peopleDrawn.crowd = 0;
+    peopleDrawn.crowd = peopleDrawn.flags = peopleDrawn.filming = peopleDrawn.recoiling = peopleDrawn.props = 0;
+    // How fast the car is going past the crowd, from where it was last frame.
+    // A jump faster than any car (a replay seek, a camera cut, a reset) is not a car going past.
+    if (cut) carTrack.speed = 0;
+    else if (crowdDt > 0 && carTrack.at) {
+      const speed = Math.hypot(playerPosition[0] - carTrack.at[0], playerPosition[2] - carTrack.at[2]) / crowdDt;
+      carTrack.speed = speed > 80 ? 0 : speed;
+    }
+    // Where the car was last frame, for the swept distance; none after a teleport.
+    carTrack.from = carTrack.at && carTrack.speed > 0 ? keep((carTrack.before ??= [0, 0, 0]), carTrack.at) : null;
+    carTrack.at = keep((carTrack.kept ??= [0, 0, 0]), playerPosition);
+    // Incidents: a car stopped on the stage (not at the start), or being recovered.
+    incidents.length = 0;
+    if (state === 'racing')
+      for (const racer of racers ?? []) {
+        if (Math.abs(racer.speed ?? 0) > 4 || (racer.distance ?? 0) < 60 || racer.finished) continue;
+        const row = track(racer.distance);
+        incidents.push(surface(row, racer.x * 5, roadHeight(racer.x * 5, racer.distance)));
+      }
+    if (recovery) incidents.push(playerPosition);
     for (let i = 0; i < life.shown; i++) {
       const p = life.people[i];
       if (!drawCrowdMember(p, crowdDt, eye, playerPosition, o.world)) draw(landscape.figureOf(p), p.position, p.right, up, p.forward);
@@ -3291,7 +3427,13 @@ function createTimberlineRenderer(canvas, course) {
     solidNear: point => landscape.nearby(point[0], point[2]),
     // Models that are drawn instead of procedural meshes; tests add generated ones.
     models: { add: (id, files) => models.add(id, files), has: id => models.has(id), lodFor: models.lodFor },
-    people: { ready: () => people.ready(), drawn: () => ({ ...peopleDrawn }), look: (role, seed) => people.lookFor(role, seed) }
+    people: {
+      ready: () => people.ready(),
+      drawn: () => ({ ...peopleDrawn }),
+      look: (role, seed) => people.lookFor(role, seed),
+      cabin: () => ({ ...cabinCrew }),
+      gaits: () => people.gaits()
+    }
   };
   // Anything that needs the world finishes loading it first.
   for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(api)))
