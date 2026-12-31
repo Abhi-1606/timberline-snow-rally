@@ -1,0 +1,89 @@
+# Art guide
+
+How to make or prepare models, textures, skies and sounds so that `npm run assets` can take them into the game.
+Every file must be CC0, bought with a licence that allows use in a published game and in a public code repository,
+or made for this project. No real car or truck brands, logos, liveries or recognisable designs. Reference photos are
+for looking at only: never trace them, ship them or commit them. Ask before using anything made with AI.
+
+## Folders
+
+| Folder | What goes there | Shipped |
+| --- | --- | --- |
+| `assets/source/` | Original downloads and Blender files, exactly as received | No |
+| `assets/models/` | Game-ready `.glb` files made by `npm run assets` | Yes |
+| `assets/textures/` | Game-ready `.ktx2` textures made by `npm run assets` | Yes |
+| `assets/hdri/` | Game-ready skies made by `npm run assets` | Yes |
+| `assets/audio/` | Sounds, listed in `assets/audio/sounds.js` | Yes |
+
+Large originals are not committed. `assets/source/sources.json` lists where each one came from, its licence and its
+checksum, and `npm run assets:fetch` downloads them again. Files made in Blender for the project are committed in
+`assets/source/blender/`.
+
+## Units and axes
+
+- 1 unit is 1 metre.
+- Y is up. The front of a vehicle or person faces −Z in Blender's glTF export (+Y forward in Blender becomes −Z).
+- Apply all transforms (scale 1, rotation 0) before export.
+- Vehicles sit with their wheels on Y = 0, centred on X = 0. A person's origin is between the feet.
+
+## Names
+
+Lower case with hyphens: `alpine-works`, `recovery-truck`, `marshal-a`. Parts the game moves are separate objects with
+these names, so the game can find them:
+
+| Part | Name |
+| --- | --- |
+| Wheels | `wheel-fl`, `wheel-fr`, `wheel-rl`, `wheel-rr` |
+| Brake discs and callipers | `brake-fl` … `brake-rr` (they steer but do not spin) |
+| Steering wheel | `steering-wheel` |
+| Doors, bonnet, boot | `door-l`, `door-r`, `bonnet`, `boot` |
+| Bumpers, mirrors, mud flaps, spoiler | `bumper-front`, `bumper-rear`, `mirror-l`, `mirror-r`, `mudflap-*`, `spoiler` |
+| Lights | `light-head-l`, `light-head-r`, `light-brake-l`, `light-brake-r`, `light-reverse`, `light-beacon-*` |
+| Wipers | `wiper-l`, `wiper-r` |
+| Gear lever, handbrake, pedals | `gear-lever`, `handbrake`, `pedal-throttle`, `pedal-brake`, `pedal-clutch` |
+| Truck parts | `boom`, `bed`, `winch-drum`, `outrigger-l`, `outrigger-r`, `work-light-*` |
+
+## Pivots
+
+Each moving part has its origin where it turns: the wheel centre, the steering column, a door hinge, the bonnet hinge,
+the boom's base, the bed's tilt axis. The game turns parts around their origin and nothing else.
+
+## Separate parts and materials
+
+- The cockpit interior is its own object, `interior`, and is only drawn in the cockpit view.
+- Glass is its own object with its own material, so it can crack.
+- Lights use emissive materials so they can glow and go out when broken.
+- Body paint uses one material named `paint` so liveries and numbers can be applied in the Garage.
+- Damage shapes are shape keys (morph targets) named `dent-front`, `dent-rear`, `dent-left`, `dent-right`.
+
+## Budgets
+
+`npm run assets` fails when an asset is over its budget.
+
+| Asset | Triangles (LOD 0 / 1 / 2) | Largest texture |
+| --- | --- | --- |
+| Player and rival cars | 40–60k / ~15k / ~4k, interior only in the cockpit | 2048 |
+| Service vehicles | 20–30k / ~8k / ~2k | 2048 |
+| People | 15–25k / ~6k / ~1.5k | 1024 |
+| Props | up to 5k | 1024 |
+| Trees | 3 LODs and an impostor | 1024 |
+
+Textures are at most 2048 px (1024 px for people and props) and are stored as KTX2. Everything one race loads on the
+Medium preset stays under about 60 MB.
+
+## Export from Blender
+
+1. File › Export › glTF 2.0, format **glTF Binary (.glb)**.
+2. Include: selected objects or the visible collection; custom properties off.
+3. Transform: **+Y up** on.
+4. Data: apply modifiers, UVs, normals, tangents; vertex colours only if used; shape keys on with normals.
+5. Animation: export deformation bones only, sampling on, always sample animations, NLA strips as separate actions.
+6. Compression off. `npm run assets` compresses, makes the LODs and converts the textures.
+7. Save the `.glb` and the `.blend` in `assets/source/`, add the asset to `assets/source/sources.json` and
+   `assets/credits.js`, then run `npm run assets`.
+
+## People
+
+One rig for everyone (MPFB 2's game engine rig, or Quaternius' rig as the fallback). Animation clips are named by what
+they do: `idle`, `walk`, `run`, `kneel`, `wave`, `flag`, `cheer`, `film`, `jump-back`, `brace`, `read`, `point`,
+`winch`, `signal`, `steer`. Feet must not slide: use root motion for walking and running.

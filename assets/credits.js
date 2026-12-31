@@ -1,0 +1,89 @@
+// @ts-check
+// Every asset the game ships that was not made by its own code, with its licence. The in-game Credits screen and
+// `npm run assets` both read this list; assets/CREDITS.md explains it for people.
+
+/**
+ * @typedef {object} Credit
+ * @property {string} what what the game uses it for
+ * @property {string[]} files shipped files, relative to assets/ (a * matches any text)
+ * @property {string} title the asset's own name
+ * @property {string} author
+ * @property {string} source where it was downloaded
+ * @property {'CC0-1.0' | 'OFL-1.1' | 'MIT' | 'Bought' | 'Project'} licence
+ * @property {string} [licenceFile] copy of the licence, relative to assets/
+ * @property {string} [changes] what was changed
+ * @property {string} [date] when it was downloaded, YYYY-MM-DD
+ */
+
+/** @type {{ group: string, items: Credit[] }[]} */
+export const credits = [
+  {
+    group: 'Sound',
+    items: [
+      {
+        what: 'Alpine Works engine at about 6,300 rpm, on the throttle',
+        files: ['audio/four-cylinder-6300-on.js'],
+        title: '21_6500_4062.wav',
+        author: 'Chippy569',
+        source: 'https://freesound.org/people/Chippy569/sounds/162522/',
+        licence: 'CC0-1.0',
+        licenceFile: 'licenses/four-cylinder-6300-on.txt',
+        changes: 'Looped, softened its strongest note, matched in tone and level',
+        date: '2026-12-31'
+      }
+    ]
+  },
+  {
+    group: 'Fonts',
+    items: [
+      {
+        what: 'Headings and numbers',
+        files: ['barlow-condensed-latin-*.woff2'],
+        title: 'Barlow Condensed',
+        author: 'The Barlow Project Authors',
+        source: 'https://github.com/jpt/barlow',
+        licence: 'OFL-1.1',
+        licenceFile: 'barlow-license.txt'
+      },
+      {
+        what: 'Menus and text',
+        files: ['inter-latin-wght-normal.woff2'],
+        title: 'Inter',
+        author: 'The Inter Project Authors',
+        source: 'https://github.com/rsms/inter',
+        licence: 'OFL-1.1',
+        licenceFile: 'inter-license.txt'
+      }
+    ]
+  },
+  {
+    group: 'Pictures',
+    items: [
+      {
+        what: 'Track previews on the Quick Race screen, captured from the game',
+        files: ['track-*.jpg'],
+        title: 'Track previews',
+        author: 'Timberline',
+        source: 'This project',
+        licence: 'Project'
+      },
+      {
+        what: 'Browser tab icon',
+        files: ['timberline-icon.png'],
+        title: 'Timberline icon',
+        author: 'Timberline',
+        source: 'This project',
+        licence: 'Project'
+      }
+    ]
+  }
+];
+
+/** Licence names as players see them. */
+export const licenceNames = {
+  'CC0-1.0': 'CC0 1.0 (public domain)',
+  'OFL-1.1': 'SIL Open Font License 1.1',
+  MIT: 'MIT',
+  Bought: 'Bought with a game licence',
+  Project: 'Made for Timberline'
+};

@@ -1,6 +1,8 @@
 // Menu screens: the HTML for the main menu, setup, garage, settings, records, results and the other panels.
 // They read and change the game's state through the shared object that game.js passes in.
 import { FX_EFFECTS } from './timberline-fx.js';
+import { rallyReplay } from './rally-replay.js';
+import { credits, licenceNames } from './assets/credits.js';
 
 export function createPages(shared) {
   function recordReplayActions(record) {
@@ -444,14 +446,27 @@ export function createPages(shared) {
       ${shared.scene3D?.ready ? '' : '<p class="renderer-note">Simplified Canvas renderer active · WebGL unavailable</p>'}`;
   }
 
+  // Built from assets/credits.js, the same list `npm run assets` checks.
   function creditsPage() {
+    const text = rallyReplay.escape;
+    const groups = credits
+      .map(
+        group =>
+          `<h3>${text(group.group)}</h3>` +
+          group.items
+            .map(
+              item =>
+                `<p><b>${text(item.title)}</b>${item.licence === 'Project' ? '' : ' by ' + text(item.author)} · ${text(item.what)}<br>` +
+                `<small>${text(licenceNames[item.licence] ?? item.licence)}${item.changes ? ' · ' + text(item.changes) : ''}</small></p>`
+            )
+            .join('')
+      )
+      .join('');
     return (
       `<div class="credits">
-      <p>Timberline is made with its own engine, physics, cars, tracks and sounds.</p>
-      <h3>Sound</h3><p>One engine loop is "21_6500_4062.wav" by Chippy569 (Freesound 162522), CC0 1.0. Every other sound is made by the game's code.</p>
-      <h3>Fonts</h3><p>Barlow Condensed and Inter, both under the SIL Open Font License.</p>
-      <h3>Cars, tracks and pictures</h3><p>Designed in the game's own code. No real car, brand or logo is used.</p>
-      <p>The full list, with licences, is in assets/CREDITS.md.</p></div>` + shared.back()
+      <p>Timberline is made with its own engine, physics, cars, tracks and sounds. Every sound not listed here is made by the game's code. No real car, brand or logo is used.</p>
+      ${groups}
+      <p><small>Links and licence texts are in assets/CREDITS.md and assets/licenses/.</small></p></div>` + shared.back()
     );
   }
 

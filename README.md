@@ -38,7 +38,8 @@ npm run test:unit  # only the logic tests (a few seconds)
 npm run lint
 npm run typecheck  # checks the files marked // @ts-check
 npm run format     # rewrites the code in the project's style
-npm run assets     # checks that every asset is credited and licensed
+npm run assets     # builds models and textures from assets/source/, checks budgets, credits and licences
+npm run assets:fetch  # downloads the original assets listed in assets/source/sources.json
 ```
 
 Logic tests are in `tests/unit/` and need no browser. Browser suites are in `tests/`, one per feature, such as

@@ -158,6 +158,8 @@ dailyRules();
         // Credits, then back.
         await page.go('credits');
         assert.match(await page.locator('div.credits').innerText(), /Chippy569/);
+        assert.equal(await page.locator('.panel h2').textContent(), 'Credits');
+        assert.match(await page.locator('div.credits').innerText(), /Barlow Condensed[\s\S]*SIL Open Font License/i);
         await page.keyboard.press('Escape');
         assert.equal((await page.status()).screen, 'home');
         // Modes lists the academy and the daily challenge.

@@ -27,7 +27,8 @@ export default defineConfig({
         handler: html => html.replace(/<script type="module" crossorigin/g, '<script defer').replace(/ crossorigin(?=[ >])/g, '')
       },
       closeBundle() {
-        cpSync('assets', 'dist/assets', { recursive: true });
+        // Originals in assets/source/ are never shipped.
+        cpSync('assets', 'dist/assets', { recursive: true, filter: file => !/(^|[\\/])assets[\\/]source([\\/]|$)/.test(file) });
       }
     }
   ]

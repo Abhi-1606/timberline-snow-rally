@@ -14,14 +14,22 @@
     "typecheck": "tsc -p .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "assets": "node tools/assets.cjs"
+    "assets": "node tools/assets.mjs",
+    "assets:fetch": "node tools/fetch-assets.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "draco3dgltf": "1.5.9",
     "eslint": "10.17.0",
     "globals": "17.15.1",
+    "ktx2-encoder": "0.6.0",
+    "meshoptimizer": "1.3.0",
     "playwright": "1.66.1",
     "prettier": "3.10.3",
+    "sharp": "0.35.6",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2"

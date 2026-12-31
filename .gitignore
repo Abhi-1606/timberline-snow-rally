@@ -3,3 +3,7 @@ node_modules/
 docs/screenshots/
 docs/reference/
 dist/
+assets/source/*
+!assets/source/README.md
+!assets/source/sources.json
+!assets/source/blender/

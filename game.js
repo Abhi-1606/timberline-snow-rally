@@ -2364,6 +2364,7 @@ import { createHud } from './game-hud.js';
       'series-screen': 'Championship',
       settings: 'Settings',
       help: 'How to play',
+      credits: 'Credits',
       records: 'Personal records',
       pause: 'Race paused',
       confirm: 'Leave race?',
