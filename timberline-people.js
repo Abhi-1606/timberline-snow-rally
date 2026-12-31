@@ -1,9 +1,12 @@
 // @ts-check
 // People in the world (task 28): spectators, marshals, recovery and rescue crews, tow-truck drivers, drivers and
-// co-drivers. Two CC0 base characters (Quaternius Universal Base Characters) carry a clothing region on every vertex
-// (tools/people.mjs paints them), so one mesh dresses many ways: each copy gets a look from its role and a seed —
-// skin tone, hair, jacket, trousers, boots, gloves, hat or helmet, hi-vis trim, height and build. Clips come from
-// one shared, retargeted file (people-clips) and are matched to each character's bones by name.
+// co-drivers. Eight characters made with MPFB 2 (CC0 MakeHuman bodies, assets/source/blender/build_people.py) wear
+// real clothing meshes for their job: winter jackets, scarves and beanies for spectators, hi-vis jackets and work
+// trousers for crews, rally suits and full-face helmets for drivers. Every vertex carries a clothing region, so each
+// copy is recoloured to a look from its role and a seed — skin tone, hair, jacket, trousers, boots, gloves, hat or
+// helmet, hi-vis trim, scarf, height and build. Each character is one mesh, so a person is one draw call; which
+// characters wear a beanie or a scarf is fixed (PERSON_WEARS), and the look's colours follow that.
+// Clips come from one shared, retargeted file (people-clips) and are matched to each character's bones by name.
 // Without the models the game keeps its procedural figures.
 
 import { identity, worldMatrices } from './rally-gltf.js';
@@ -34,10 +37,12 @@ export const REGION_SCALE = 16;
  * @typedef {object} Look
  * @property {string} key the same key means the same colours
  * @property {'male' | 'female'} base
+ * @property {string} model which character (one of PERSON_MODELS) wears the look
  * @property {RGB} skin @property {RGB} hair @property {RGB} torso @property {RGB} sleeves @property {RGB} trousers
  * @property {RGB} boots @property {RGB} gloves @property {RGB} trim @property {RGB} collar
- * @property {RGB | null} hat a beanie or cap; null shows the hair
+ * @property {RGB | null} hat a beanie or cap's colour, when the character wears one
  * @property {{ colour: RGB, visor: boolean } | null} helmet
+ * @property {RGB | null} scarf a spectator's scarf colour, when the character wears one
  * @property {number} height @property {number} width
  */
 
@@ -92,6 +97,26 @@ const HI_VIS = /** @type {RGB} */ ([1, 0.45, 0.05]),
   WHITE = /** @type {RGB} */ ([0.93, 0.93, 0.92]),
   RESCUE_RED = /** @type {RGB} */ ([0.78, 0.1, 0.08]);
 
+/** The characters, by what they wear: spectators in winter clothes, crews in hi-vis, drivers in rally suits. */
+export const PERSON_MODELS = {
+  spectator: { male: ['person-male', 'person-male-2'], female: ['person-female', 'person-female-2'] },
+  crew: { male: ['person-crew-male'], female: ['person-crew-female'] },
+  driver: { male: ['person-driver-male'], female: ['person-driver-female'] }
+};
+/** What each character has on its head and round its neck: each is one mesh (one draw), so these are part of it. */
+export const PERSON_WEARS = /** @type {Record<string, { hat: boolean, scarf: boolean }>} */ ({
+  'person-male': { hat: true, scarf: true },
+  'person-male-2': { hat: false, scarf: true },
+  'person-female': { hat: true, scarf: false },
+  'person-female-2': { hat: true, scarf: true },
+  'person-crew-male': { hat: true, scarf: false },
+  'person-crew-female': { hat: true, scarf: false },
+  'person-driver-male': { hat: false, scarf: false },
+  'person-driver-female': { hat: false, scarf: false }
+});
+/** Every character id, for loading. */
+export const PERSON_IDS = Object.values(PERSON_MODELS).flatMap(o => [...o.male, ...o.female]);
+
 /** A repeatable 0–1 number from a seed and a salt. */
 const pick = (/** @type {number} */ seed, /** @type {number} */ salt) => {
   const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453;
@@ -113,6 +138,7 @@ export function lookFor(role, seed, team = {}) {
   const look = {
     key: '',
     base: pick(seed, 1) < 0.5 ? 'male' : 'female',
+    model: '',
     skin: choose(SKIN_TONES, seed, 2),
     hair: choose(HAIR, seed, 3),
     torso: jacket,
@@ -124,6 +150,7 @@ export function lookFor(role, seed, team = {}) {
     collar: pick(seed, 10) < 0.4 ? choose(JACKETS, seed, 11) : jacket,
     hat: pick(seed, 12) < 0.75 ? (pick(seed, 13) < 0.25 ? WHITE : choose(JACKETS, seed, 14)) : null,
     helmet: null,
+    scarf: role === 'spectator' && pick(seed, 19) < 0.55 ? choose(JACKETS, seed, 20) : null,
     height: 0.94 + pick(seed, 4) * 0.12,
     width: 0.95 + pick(seed, 5) * 0.15
   };
@@ -160,8 +187,7 @@ export function lookFor(role, seed, team = {}) {
       trousers: NAVY,
       boots: BLACK,
       gloves: BLACK,
-      hat: null,
-      helmet: { colour: WHITE, visor: false }
+      hat: pick(seed, 18) < 0.5 ? NAVY : null
     });
   if (role === 'driver' || role === 'codriver') {
     const suit = team.suit ?? [0.1, 0.25, 0.55],
@@ -180,8 +206,16 @@ export function lookFor(role, seed, team = {}) {
       width: 0.98 + pick(seed, 5) * 0.06
     });
   }
-  const { base, skin, hair, torso, sleeves, trousers, boots, gloves, trim, collar, hat, helmet } = look;
-  look.key = JSON.stringify([base, skin, hair, torso, sleeves, trousers, boots, gloves, trim, collar, hat, helmet]);
+  const outfit = role === 'spectator' ? 'spectator' : role === 'driver' || role === 'codriver' ? 'driver' : 'crew';
+  look.model = choose(PERSON_MODELS[outfit][look.base], seed, 21);
+  // The hat and scarf are part of the character, so the look follows it; the colours still come from the seed.
+  const wears = PERSON_WEARS[look.model];
+  if (!look.helmet) look.hat = wears.hat ? (look.hat ?? (role === 'spectator' ? choose(JACKETS, seed, 14) : NAVY)) : null;
+  look.scarf = wears.scarf ? (look.scarf ?? choose(JACKETS, seed, 20)) : null;
+  // The scarf is painted in the collar region, so it takes the collar's colour.
+  if (look.scarf) look.collar = look.scarf;
+  const { model, skin, hair, torso, sleeves, trousers, boots, gloves, trim, collar, hat, helmet, scarf } = look;
+  look.key = JSON.stringify([model, skin, hair, torso, sleeves, trousers, boots, gloves, trim, collar, hat, helmet, scarf]);
   return look;
 }
 
@@ -533,33 +567,37 @@ export function createPeople(models) {
   const averages = {};
   /** @type {Map<string, Float32Array>} */
   const dressed = new Map();
-  const ids = { male: 'person-male', female: 'person-female' };
-  /** Natural speeds of the gait clips per base character, m/s at playback speed 1. @type {Record<string, Record<string, number>>} */
+  /** Characters that loaded; a look whose own character is missing falls back to the first spectator of its sex. */
+  const present = new Set();
+  /** Natural speeds of the gait clips per character, m/s at playback speed 1. @type {Record<string, Record<string, number>>} */
   const gaits = {};
 
   function ready() {
     if (attached) return true;
-    const clips = models.ready('people-clips'),
-      male = models.ready(ids.male),
-      female = models.ready(ids.female);
-    if (!clips || !male || !female) return false;
-    for (const [base, entry] of /** @type {[string, any][]} */ ([
-      ['male', male],
-      ['female', female]
-    ])) {
+    const clips = models.ready('people-clips');
+    if (!clips || !models.ready('person-male') || !models.ready('person-female')) return false;
+    // Wait for every character that is still loading; ones that failed are left out.
+    if (PERSON_IDS.some(id => models.loading?.(id))) return false;
+    for (const id of PERSON_IDS) {
+      const entry = models.ready(id);
+      if (!entry) continue;
       for (const lod of entry.lods) attachClips(clips.lods[0].model, lod.model);
-      averages[base] = skinAverage(entry.lods[0].model);
+      averages[id] = skinAverage(entry.lods[0].model);
       const model = entry.lods[0].model;
-      gaits[base] = {};
+      gaits[id] = {};
       for (const name of ['walk', 'jog', 'run']) {
         const index = model.animations.findIndex((/** @type {any} */ a) => a.name === name);
-        if (index >= 0) gaits[base][name] = gaitSpeed(model, index);
+        if (index >= 0) gaits[id][name] = gaitSpeed(model, index);
       }
-      models.warm(ids[base]);
+      models.warm(id);
+      present.add(id);
     }
     attached = true;
     return true;
   }
+
+  /** The character a look is drawn with: its own, or the first spectator of its sex if that one is missing. @param {Look} look */
+  const modelOf = look => (present.has(look.model) ? look.model : 'person-' + look.base);
 
   /**
    * One person: a look and a posed copy of its base character.
@@ -570,15 +608,15 @@ export function createPeople(models) {
     const look = lookFor(role, seed, team);
     /** @type {Map<string, Float32Array>} */
     const mine = new Map();
-    const copy = models.instance(ids[look.base], {
+    const id = modelOf(look);
+    const copy = models.instance(id, {
       shared: true,
-      hidden: look.hat || look.helmet ? /^Hair/i : null,
       recolour: (/** @type {any} */ primitive, /** @type {string} */ part) => {
         // Each part is dressed once per look, and shared by everyone who wears that look.
         let colours = mine.get(part);
         if (colours) return colours;
-        const key = look.key + '|' + part;
-        colours = dressed.get(key) ?? dress(primitive, look, averages[look.base]);
+        const key = id + '|' + look.key + '|' + part;
+        colours = dressed.get(key) ?? dress(primitive, look, averages[id]);
         dressed.set(key, colours);
         mine.set(part, colours);
         return colours;
@@ -683,7 +721,7 @@ export function createPeople(models) {
 
   /** The clip and speed that keep someone's feet planted at a ground speed. @param {any} who @param {number} speed m/s */
   function gait(who, speed) {
-    return gaitFor(gaits[who.look.base] ?? {}, speed / who.look.height);
+    return gaitFor(gaits[modelOf(who.look)] ?? {}, speed / who.look.height);
   }
 
   return { ready, person, draw, hold, gait, gaits: () => gaits, lookFor, dispose: (/** @type {any} */ who) => models.dispose(who?.copy) };

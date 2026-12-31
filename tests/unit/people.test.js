@@ -11,6 +11,9 @@ import {
   gesture,
   lookFor,
   lookToward,
+  PERSON_IDS,
+  PERSON_MODELS,
+  PERSON_WEARS,
   REGION,
   REGION_SCALE,
   skinAverage,
@@ -134,8 +137,37 @@ describe('people kit', () => {
     const driver = lookFor('driver', 1, { suit: [0.2, 0.3, 0.6], accent: [1, 0.8, 0] });
     assert.deepEqual(driver.torso, [0.2, 0.3, 0.6]);
     assert(driver.helmet?.visor, 'drivers wear a full-face helmet');
-    assert(lookFor('rescue', 4).helmet && !lookFor('rescue', 4).helmet.visor, 'rescue crews wear open helmets');
+    const rescue = lookFor('rescue', 4);
+    assert(rescue.torso[0] > 0.6 && rescue.torso[1] < 0.2 && rescue.trim[1] > 0.7, 'rescue crews wear red suits with reflective bands');
     for (const role of ['recovery', 'tow', 'codriver']) assert(lookFor(role, 2).key, role);
+  });
+
+  test('each role wears its own character, and every character ships', async () => {
+    const { manifest } = await import('../../assets/manifest.js');
+    for (const id of PERSON_IDS) assert(manifest.assets[id]?.kind === 'person', id + ' is built');
+    const wearers = (/** @type {any} */ role) => new Set(Array.from({ length: 80 }, (_, i) => lookFor(role, i + 0.5).model));
+    assert.deepEqual(
+      [...wearers('spectator')].sort(),
+      [...PERSON_MODELS.spectator.male, ...PERSON_MODELS.spectator.female].sort(),
+      'four spectators'
+    );
+    for (const role of ['marshal', 'recovery', 'tow', 'rescue'])
+      assert.deepEqual([...wearers(role)].sort(), ['person-crew-female', 'person-crew-male'], role + ' in hi-vis or a suit');
+    for (const role of ['driver', 'codriver'])
+      assert.deepEqual([...wearers(role)].sort(), ['person-driver-female', 'person-driver-male'], role);
+    for (const role of ['spectator', 'marshal', 'driver'])
+      for (let i = 0; i < 40; i++) {
+        const look = lookFor(/** @type {any} */ (role), i);
+        assert(look.model.includes(look.base), 'a ' + look.base + ' look wears a ' + look.base + ' character');
+      }
+    const crowd = Array.from({ length: 60 }, (_, i) => lookFor('spectator', i));
+    assert(crowd.some(l => l.scarf) && crowd.some(l => !l.scarf), 'some spectators wear scarves');
+    assert(!lookFor('marshal', 5).scarf && !lookFor('driver', 5).scarf, 'only spectators wear scarves');
+    for (const look of [...crowd, lookFor('marshal', 3), lookFor('driver', 3)]) {
+      const wears = PERSON_WEARS[look.model];
+      assert.equal(Boolean(look.hat), wears.hat, look.model + ' hat');
+      assert.equal(Boolean(look.scarf), wears.scarf, look.model + ' scarf');
+    }
   });
 
   test('dressing colours each vertex by its region and keeps the surface class', () => {

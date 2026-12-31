@@ -309,7 +309,9 @@ export function createModels(engine) {
     lodFor,
     /** Call once per drawn frame, so shared rings know how many copies one frame draws. */
     nextFrame: () => frameCount++,
-    has: id => Boolean(ready(id))
+    has: id => Boolean(ready(id)),
+    /** Whether a model is still being read. */
+    loading: id => library.get(id) === 'loading'
   };
 }
 

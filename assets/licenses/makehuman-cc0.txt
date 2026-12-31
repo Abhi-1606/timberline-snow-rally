@@ -1,0 +1,25 @@
+MakeHuman assets used for the game's people (built with MPFB 2, assets/source/blender/build_people.py)
+
+Every asset below is dedicated to the public domain under CC0 1.0 Universal by its author, as recorded in the
+MakeHuman asset pack index files (makehuman_system_assets.json, hats02.json, pants01.json, shoes01.json) and on
+the MakeHuman community asset pages. MPFB 2 itself (the Blender add-on) is GPL-3.0, but it states that what it
+makes (the characters and their exports) is CC0; no MPFB code is shipped with the game.
+
+  Base mesh, proxy meshes male_generic and female_generic, low-poly eyes, and the skins
+  middleage_african_female, middleage_african_male, middleage_caucasian_male, old_caucasian_male,
+  young_asian_female, young_caucasian_female, young_caucasian_female2, young_caucasian_male
+      makehuman_system (MakeHuman team), http://www.makehumancommunity.org            CC0
+  culturalibre_motorcycle_helmet   culturalibre, http://www.makehumancommunity.org/node/2025     CC0
+  toigo_ankle_boots_male           MargaretToigo, http://www.makehumancommunity.org/node/1743    CC0
+  toigo_ankle_boots_female         MargaretToigo, http://www.makehumancommunity.org/node/1738    CC0
+  toigo_wool_pants                 MargaretToigo, http://www.makehumancommunity.org/node/1194    CC0
+  cortu_cargo_pants                Cortu, http://www.makehumancommunity.org/node/2798            CC0
+
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+The person who associated a work with this deed has dedicated the work to the public domain by waiving all of his
+or her rights to the work worldwide under copyright law, including all related and neighboring rights, to the
+extent allowed by law. You can copy, modify, distribute and perform the work, even for commercial purposes, all
+without asking permission.
+
+The jackets, hi-vis wear, rally and rescue suits, gloves, beanies, scarves and hair are made by the build script
+from the body itself and are part of this project.

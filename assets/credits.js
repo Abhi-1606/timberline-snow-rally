@@ -60,14 +60,15 @@ export const credits = [
     group: 'People',
     items: [
       {
-        what: 'Spectators, marshals, crews, drivers and co-drivers: dressed, coloured and sized by the game',
+        what: 'Spectators, marshals, crews, drivers and co-drivers: eight characters in their own clothes, coloured and sized by the game',
         files: ['models/person-*.glb'],
-        title: 'Universal Base Characters',
-        author: 'Quaternius',
-        source: 'https://quaternius.itch.io/universal-base-characters',
+        title: 'Timberline people',
+        author: 'Timberline, from MakeHuman CC0 assets (makehuman_system, culturalibre, MargaretToigo, Cortu)',
+        source: 'This project (assets/source/blender/build_people.py, with MPFB 2 and the MakeHuman asset packs)',
         licence: 'CC0-1.0',
-        licenceFile: 'licenses/universal-base-characters.txt',
-        changes: 'Texture colours baked into the vertices, clothing painted and puffed out, eyelashes removed, levels of detail made',
+        licenceFile: 'licenses/makehuman-cc0.txt',
+        changes:
+          'Bodies, skins and eyes from MakeHuman; full-face helmet, ankle boots and trousers fitted from MakeHuman CC0 clothes; jackets, hi-vis wear, suits, gloves, hats, scarves and hair made in Blender for this project; T-posed to the Universal Base Characters skeleton (CC0, licenses/universal-base-characters.txt); levels of detail made',
         date: '2026-12-31'
       },
       {

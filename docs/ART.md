@@ -90,25 +90,50 @@ Medium preset stays under about 60 MB.
 
 ## People
 
-Everyone uses one skeleton: the Unreal-style rig of Quaternius's Universal Base Characters (`pelvis`, `spine_01`–`03`,
+Everyone uses one skeleton with the bone names of Quaternius's Universal Base Characters (`pelvis`, `spine_01`–`03`,
 `neck_01`, `Head`, `clavicle_l`, `upperarm_l`, `lowerarm_l`, `hand_l`, fingers, `thigh_l`, `calf_l`, `foot_l`, `ball_l`
-and the same with `_r`). `sources.json` lists them as type `person`. `tools/people.mjs` bakes each one:
+and the same with `_r`), in its T-pose.
 
-- The colour texture is sampled into vertex colours, and the textures are dropped.
-- Every vertex gets a clothing region in `_REGION` (stored as region / 16): skin, face, head, hat, hair, eyes, torso,
-  sleeves, trim, collar, trousers, boots, gloves. It comes from the bone that weighs most and the vertex's height:
-  the jacket hem sits 5 cm below the pelvis, boots reach 17 cm above the ankle, and hi-vis bands go round the chest,
-  the waist and each upper arm.
-- Clothing is pushed out along the normals (`PUFF`: 3 cm for a jacket, 1.5 cm for trousers), so the base body reads
-  as dressed.
+The eight characters are made with MPFB 2 (MakeHuman for Blender, whose output is CC0) by
+`assets/source/blender/build_people.py`; the made files are in `assets/source/blender/people/` and are listed in
+`sources.json` as kind `person`, type `model`. To make them again:
 
-`timberline-people.js` dresses each copy from its role and a seed: skin tone (seven), hair, jacket, trousers, boots,
-gloves, hat or helmet, hi-vis trim, height (±6%) and build. The roles are spectator, marshal, recovery, tow, rescue,
+1. Install Blender and MPFB 2, then unpack the CC0 MakeHuman packs `makehuman_system_assets`, `hats02`, `pants01`,
+   `shirts01` and `shoes01` into MPFB's user data folder.
+2. Run `blender -b --factory-startup -P assets/source/blender/build_people.py` (optionally `-- <out folder> - <ids>`),
+   then `npm run assets`.
+
+| Character | Wears |
+| --- | --- |
+| `person-male`, `person-male-2`, `person-female`, `person-female-2` | Spectators: quilted winter jacket with a collar roll, CC0 wool or cargo trousers, CC0 ankle boots; beanies with a turned-up brim on all but `person-male-2`, and scarves on all but `person-female` |
+| `person-crew-male`, `person-crew-female` | Marshals, recovery, tow and rescue crews: hi-vis jacket with reflective chest, waist and arm bands, work trousers with knee bands, gloves, cap |
+| `person-driver-male`, `person-driver-female` | Drivers and co-drivers: one-piece rally suit with a collar, gloves, the CC0 full-face helmet |
+
+Each has its own body shape, age, face and skin. The script:
+
+- gives the body MPFB's `game_engine` rig and turns it into the T-pose in `people-rest.json`, so the shared clips fit;
+- fits the CC0 clothes with MPFB, and makes the rest as their own meshes from the body: the chosen faces are copied,
+  pushed out by the cloth's thickness, given turned-back hems and collars, straightened at the hems and cuffs, spread
+  over hollows and hung from the chest (`hang`), so a jacket does not follow every curve of the body;
+- deletes the body under the clothes, keeping a ring at each hem;
+- thins everything to 23,500 triangles before painting, so clothing regions keep clean edges;
+- writes `_REGION` (region / 16) and a colour on every vertex: the skin texture for the body, the cloth's light and
+  shade for clothes;
+- joins everything into one mesh, `Body`, so a person is one draw call. Short hair under a beanie and any hair under
+  a helmet are dropped. Which characters wear a beanie or scarf is fixed (`PERSON_WEARS` in `timberline-people.js`).
+
+The regions are skin, face, head, hat, hair, eyes, torso, sleeves, trim, collar, trousers, boots and gloves. The old
+`person` type (`tools/people.mjs`, which paints regions onto a base body and puffs it out) still works for other models.
+
+`timberline-people.js` picks the character from the role, the sex and a seed (`PERSON_MODELS`), then dresses the copy
+from the same seed: skin tone (seven), hair, jacket, trousers, boots, gloves, hat or helmet, hi-vis trim, scarf,
+height (±6%) and build. The hat and scarf colours apply to the characters that wear them; a scarf takes the collar's
+colour. The roles are spectator, marshal, recovery, tow, rescue,
 driver and co-driver. Copies with the same look share their colour arrays. Skinning runs on the CPU into buffers shared
 by all copies, so a crowd costs no extra GPU memory.
 
-Clips live in one file, `models/people-clips.glb` (type `clips`). It holds the skeleton and no mesh, and is matched to
-each character by bone name. Library 2 already uses this skeleton. Library 1 uses Rigify names (`rigifyName` maps them)
+Clips live in one file, `models/people-clips.glb` (type `clips`). It holds the skeleton of `person-male` and no mesh,
+and is matched to each character by bone name. Library 2 already uses this skeleton. Library 1 uses Rigify names (`rigifyName` maps them)
 and is retargeted in world space against both rigs' T-poses; only the pelvis keeps a translation, scaled by hip height.
 The game's clip names are `idle`, `walk`, `jog`, `drive`, `kneel`, `talk`, `push`, `interact`, `pickup`, `sit`,
 `crouch`, `run`, `folded`, `cheer`, `rail`, `phone`, `lantern`, `carry`, `yes`, `no`, `drink` and `recoil`.

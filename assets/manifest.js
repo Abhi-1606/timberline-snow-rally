@@ -5,66 +5,66 @@ export const manifest = {
     "person-male": {
       "kind": "person",
       "type": "model",
-      "source": "267647a0bb56f96495bf59648328acf5683c760033682002bb050d1074891346",
+      "source": "d468e9819f6578476279f6033ac57d82fde21c79d83e671016407d956d96c235",
       "pipeline": 2,
       "outputs": [
         {
           "file": "models/person-male.glb",
           "lod": 0,
-          "triangles": 12777,
-          "bytes": 148404
+          "triangles": 23500,
+          "bytes": 249308
         },
         {
           "file": "models/person-male-lod1.glb",
           "lod": 1,
-          "triangles": 5998,
-          "bytes": 90836
+          "triangles": 6000,
+          "bytes": 90144
         },
         {
           "file": "models/person-male-lod2.glb",
           "lod": 2,
-          "triangles": 1498,
-          "bytes": 47516
+          "triangles": 1497,
+          "bytes": 40148
         }
       ]
     },
     "person-female": {
       "kind": "person",
       "type": "model",
-      "source": "cdd8a42192d4423105cab7efe866da68295d873f11992093d156a369d1d4888e",
+      "source": "56f54b223b2067ec7351f637b7af503626f03d40b84978e1f1adee74e9bad8f2",
       "pipeline": 2,
       "outputs": [
         {
           "file": "models/person-female.glb",
           "lod": 0,
-          "triangles": 14282,
-          "bytes": 176124
+          "triangles": 23499,
+          "bytes": 247020
         },
         {
           "file": "models/person-female-lod1.glb",
           "lod": 1,
-          "triangles": 5998,
-          "bytes": 98036
+          "triangles": 5999,
+          "bytes": 87968
         },
         {
           "file": "models/person-female-lod2.glb",
           "lod": 2,
           "triangles": 1498,
-          "bytes": 49260
+          "bytes": 39436
         }
       ]
     },
     "people-clips": {
       "kind": "clips",
       "type": "model",
-      "source": "a69fa9e044d613a1c6c00f6baff95362e9de2a17a7cc1e6be41f06ca9a9b06ff",
+      "source": "79e8abc69181673e463a29257c5b074ea6503cba80d33ac360a81f2ea0681ac1",
       "pipeline": 2,
       "outputs": [
         {
           "file": "models/people-clips.glb",
           "lod": 0,
           "triangles": 0,
-          "bytes": 604356
+          "bytes": 549420
         }
       ]
     },
@@ -425,6 +425,162 @@ export const manifest = {
             "levels": 8,
             "range": 4
           }
+        }
+      ]
+    },
+    "person-male-2": {
+      "kind": "person",
+      "type": "model",
+      "source": "2f8abb5fdfc772b7e5d13675c2478dc4903b6970a2f1da28a6759c24486009f3",
+      "pipeline": 2,
+      "outputs": [
+        {
+          "file": "models/person-male-2.glb",
+          "lod": 0,
+          "triangles": 23005,
+          "bytes": 241736
+        },
+        {
+          "file": "models/person-male-2-lod1.glb",
+          "lod": 1,
+          "triangles": 5999,
+          "bytes": 88980
+        },
+        {
+          "file": "models/person-male-2-lod2.glb",
+          "lod": 2,
+          "triangles": 1499,
+          "bytes": 39524
+        }
+      ]
+    },
+    "person-female-2": {
+      "kind": "person",
+      "type": "model",
+      "source": "cae0f3d9d2e80a77870d8199286d7ad67b8df4a8efcf180c82135e20f22a0fc5",
+      "pipeline": 2,
+      "outputs": [
+        {
+          "file": "models/person-female-2.glb",
+          "lod": 0,
+          "triangles": 23499,
+          "bytes": 243688
+        },
+        {
+          "file": "models/person-female-2-lod1.glb",
+          "lod": 1,
+          "triangles": 6000,
+          "bytes": 87916
+        },
+        {
+          "file": "models/person-female-2-lod2.glb",
+          "lod": 2,
+          "triangles": 1499,
+          "bytes": 39332
+        }
+      ]
+    },
+    "person-crew-male": {
+      "kind": "person",
+      "type": "model",
+      "source": "56de606778bd7fb65a5b1c16a0e6fa7431d827756b4bc0ab689f56345d40aac8",
+      "pipeline": 2,
+      "outputs": [
+        {
+          "file": "models/person-crew-male.glb",
+          "lod": 0,
+          "triangles": 23499,
+          "bytes": 241752
+        },
+        {
+          "file": "models/person-crew-male-lod1.glb",
+          "lod": 1,
+          "triangles": 5999,
+          "bytes": 87936
+        },
+        {
+          "file": "models/person-crew-male-lod2.glb",
+          "lod": 2,
+          "triangles": 1500,
+          "bytes": 39032
+        }
+      ]
+    },
+    "person-crew-female": {
+      "kind": "person",
+      "type": "model",
+      "source": "ce630f9a97d553fd3f5053f8a967dac7f37956a2c8e4b184d280f3060c21e9a8",
+      "pipeline": 2,
+      "outputs": [
+        {
+          "file": "models/person-crew-female.glb",
+          "lod": 0,
+          "triangles": 23500,
+          "bytes": 245528
+        },
+        {
+          "file": "models/person-crew-female-lod1.glb",
+          "lod": 1,
+          "triangles": 6000,
+          "bytes": 87172
+        },
+        {
+          "file": "models/person-crew-female-lod2.glb",
+          "lod": 2,
+          "triangles": 1500,
+          "bytes": 39056
+        }
+      ]
+    },
+    "person-driver-male": {
+      "kind": "person",
+      "type": "model",
+      "source": "4ac6c032728da725bd675c4d021f9fb1d5f0feab106405813f2dca98496ee272",
+      "pipeline": 2,
+      "outputs": [
+        {
+          "file": "models/person-driver-male.glb",
+          "lod": 0,
+          "triangles": 23499,
+          "bytes": 237900
+        },
+        {
+          "file": "models/person-driver-male-lod1.glb",
+          "lod": 1,
+          "triangles": 5999,
+          "bytes": 84916
+        },
+        {
+          "file": "models/person-driver-male-lod2.glb",
+          "lod": 2,
+          "triangles": 1500,
+          "bytes": 37964
+        }
+      ]
+    },
+    "person-driver-female": {
+      "kind": "person",
+      "type": "model",
+      "source": "2e101a62ab1c93b4baa78fb523c5de9aa9b1d89ff841efc4c41eb5c449d23e0c",
+      "pipeline": 2,
+      "outputs": [
+        {
+          "file": "models/person-driver-female.glb",
+          "lod": 0,
+          "triangles": 23500,
+          "bytes": 235940
+        },
+        {
+          "file": "models/person-driver-female-lod1.glb",
+          "lod": 1,
+          "triangles": 6000,
+          "bytes": 83644
+        },
+        {
+          "file": "models/person-driver-female-lod2.glb",
+          "lod": 2,
+          "triangles": 1500,
+          "bytes": 37532
         }
       ]
     }

@@ -96,10 +96,13 @@ const assert = require('node:assert/strict');
     assert(fast >= 1, 'spectators flinch from a car passing fast: ' + fast);
     // Walking, jogging and running clips carry a person at real speeds, so ground speed sets their playback.
     const gaits = await page.evaluate(() => qaPeople.gaits());
-    for (const base of ['male', 'female']) {
-      const g = gaits[base];
-      assert(g.walk > 0.9 && g.walk < 1.6 && g.jog > 2.2 && g.jog < 3.5 && g.run > 3 && g.run < 4.8, base + ' gaits ' + JSON.stringify(g));
-    }
+    assert.equal(Object.keys(gaits).length, 8, 'all eight characters are ready: ' + Object.keys(gaits));
+    // Shorter legs take shorter strides, so the shorter characters' natural speeds are lower; playback makes up the rest.
+    for (const [id, g] of Object.entries(gaits))
+      assert(
+        g.walk > 0.75 && g.walk < 1.6 && g.jog > 1.9 && g.jog < 3.5 && g.run > 2.5 && g.run < 4.8 && g.walk < g.jog && g.jog < g.run,
+        id + ' gaits ' + JSON.stringify(g)
+      );
     // In the car: the co-driver points into a sharp corner while calling it, and both brace on a hit.
     const cabin = await page.evaluate(() => qaPeople.cabin());
     assert(cabin.calling.point > 0.8 && cabin.calling.brace < 0.1, 'the co-driver points while calling: ' + JSON.stringify(cabin.calling));
@@ -142,8 +145,8 @@ const assert = require('node:assert/strict');
         await disk.goto(pathToFileURL(process.cwd() + '/dist/index.html').href);
         await disk.waitForFunction(() => document.documentElement.dataset.ready === 'yes', null, { timeout: 120000 });
         // The menu draws people in the background scene only on some screens, so ask the loader directly.
-        // Two people with three levels of detail each, and the clips.
-        await disk.waitForFunction(() => globalThis.timberlineFilesRead >= 7, null, { timeout: 60000 });
+        // Eight people with three levels of detail each, and the clips.
+        await disk.waitForFunction(() => globalThis.timberlineFilesRead >= 25, null, { timeout: 60000 });
         assert.deepEqual(diskErrors, []);
       } finally {
         await raw.close();
